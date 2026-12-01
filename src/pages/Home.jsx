@@ -228,7 +228,7 @@ export default function Home({ products = [], launches = [], deals = [], product
             gap: 16px;
             flex-wrap: wrap;
           }
-          .gateway-btn {
+          .gateway-copy .gateway-btn {
             padding: 12px 24px;
             background-color: white;
             color: black;
