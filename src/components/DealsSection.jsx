@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChevronRight, X } from 'lucide-react';
 import { formatCurrency } from '../utils/formatCurrency';
 import { getLiveDealShirts } from '../utils/dealProducts';
+import { getVariantStock } from '../utils/launchStatus';
 import './DealsSection.css';
 
 const productPrice = product => Number(product.salePrice || product.price || 0);
@@ -44,6 +45,9 @@ const DealBuilder = ({ deal, products, onClose, onAddDeal }) => {
 
   const addBundle = async () => {
     if (selections.some(selection => !selection.productId)) return;
+    // M10: the same shirt/size/colour cannot be picked twice in one bundle.
+    const keys = selections.map(s => `${s.productId}|${s.size}|${s.color}`);
+    if (new Set(keys).size !== keys.length) { alert('Please pick a different shirt, size or colour for each slot in the bundle.'); return; }
     setAdding(true);
     try {
       const chosen = selections.map(selection => ({
@@ -72,7 +76,11 @@ const DealBuilder = ({ deal, products, onClose, onAddDeal }) => {
             const selectedProduct = products.find(item => item.id === selection.productId) || products[0];
             const colors = selectedProduct?.variants?.map(variant => variant.color) || selectedProduct?.colors || [];
             const selectedVariant = selectedProduct?.variants?.find(variant => variant.color === selection.color);
-            const sizes = selectedVariant?.sizes || selectedProduct?.sizes || ['S', 'M', 'L', 'XL'];
+            // M10: bundle size options are stock-filtered (unknown stock is
+            // not offered); fall back to the full list only if nothing is in stock.
+            const allSizes = selectedVariant?.sizes || selectedProduct?.sizes || ['S', 'M', 'L', 'XL'];
+            const inStockSizes = allSizes.filter(size => { const s = getVariantStock(selectedProduct, selection.color, size); return s !== null && s > 0; });
+            const sizes = inStockSizes.length ? inStockSizes : allSizes;
             const image = selectedVariant?.images?.[0] || selectedProduct?.images?.[0];
             return (
               <div className="deal-slot" key={index}>
@@ -147,7 +155,9 @@ const DealsSection = ({ deals = [], products = [], onAddDeal }) => {
           const allowed = eligibleProducts(deal);
           const quantity = Math.max(1, Number(deal.quantity || 1));
           const price = Number(deal.price || 0);
-          const regular = Number(deal.compareAtPrice || quantity * 1790);
+          // M11: compare-at is computed from the eligible shirts' actual
+          // prices (top-N most expensive), never a hardcoded Rs. 1,790.
+          const regular = Number(deal.compareAtPrice) || eligibleProducts(deal).map(product => Number(product.salePrice || product.price || 0)).sort((a, b) => b - a).slice(0, quantity).reduce((sum, price) => sum + price, 0) || quantity * 1790;
           const saving = Math.max(0, regular - price);
           return (
             <article className="deals-light-item" key={deal.id}>

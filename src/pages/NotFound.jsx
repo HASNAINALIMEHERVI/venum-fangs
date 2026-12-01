@@ -12,7 +12,7 @@ const NotFound = () => {
         </p>
         <div style={styles.buttonGroup}>
           <Link to="/" style={styles.primaryButton}>
-            BACK TO SHOP
+            Back to home
           </Link>
           <Link to="/track" style={styles.secondaryButton}>
             TRACK YOUR ORDER

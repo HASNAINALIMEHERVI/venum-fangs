@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { formatCurrency } from './utils/formatCurrency';
 import { PRESET_THEMES, resolveStorefrontTheme } from './utils/themePresets';
 import AnnouncementBar from './components/AnnouncementBar';
@@ -20,10 +20,10 @@ import Home from './pages/Home';
 import ProductDetail from './pages/ProductDetail';
 import LaunchPage from './pages/LaunchPage';
 import { nameBrimdana } from './data/brimdanaNames';
-import Admin from './pages/Admin';
-import Checkout from './pages/Checkout';
+const Admin = lazy(() => import('./pages/Admin'));
+const Checkout = lazy(() => import('./pages/Checkout'));
 import TrackOrder from './pages/TrackOrder';
-import Account from './pages/Account';
+const Account = lazy(() => import('./pages/Account'));
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import NotFound from './pages/NotFound';
 import LoginGate from './components/LoginGate';
@@ -39,10 +39,10 @@ import { trackAddToCart, trackAddToCartItems, trackPageView } from './utils/meta
 
 // Firebase imports
 import { onAuthStateChanged, signOut } from "firebase/auth";
-import { doc, getDoc, setDoc, collection, getDocs, deleteDoc, addDoc, runTransaction } from "firebase/firestore";
+import { doc, getDoc, setDoc, collection, getDocs, deleteDoc, addDoc, query, where, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "./firebase";
-import { getVariantImages } from './utils/launchStatus';
-import { DEMO_LAUNCH, DEMO_PRODUCTS } from './data/demoLaunch';
+import { getVariantImages, getVariantStock, canPurchaseQuantity, getProductSizes } from './utils/launchStatus';
+import { DEMO_LAUNCH, DEMO_HOODIE_LAUNCH, DEMO_PRODUCTS } from './data/demoLaunch';
 import { LIVE_DEAL_SHIRT_IDS } from './utils/dealProducts';
 import { getComboProducts, comboOptions, makeComboDeal, replaceComboUnit } from './utils/comboDeals';
 
@@ -105,7 +105,7 @@ const DEFAULT_PRODUCTS = [
     salePrice: null,
     description: "DEEP BLACK ACID WASH SWEATSHIRT FEATURING A TOXIC PURPLE LOOM TEXTURE PATTERN ALONG BOTH SLEEVES AND A COMPACT BRASS-EMBOSSED BLACK LOOM SCRIPT ON THE FRONT CREWNECK COLLAR.",
     sizes: ["M", "L", "XL"],
-    images: ["/images/loom_crewneck.png", "/images/loom_crewneck.png"],
+    images: ["/images/loom_crewneck.png"],
     drop: "drop1",
     showInNewIn: false
   },
@@ -143,7 +143,7 @@ const DEFAULT_PRODUCTS = [
     salePrice: 3200,
     description: "FEATURING TOXIC GREEN SPLATTERS SCATTERED OVER AN INTENSE BRUSHED CHARCOAL SWEATSHIRT BASE. COMFORTABLE DOUBLE NEEDLE SEAMS AND DURABLE COLLAR RIBS.",
     sizes: ["S", "M", "L", "XL"],
-    images: ["/images/loom_crewneck.png", "/images/loom_crewneck.png"],
+    images: ["/images/loom_crewneck.png"],
     drop: "drop1",
     showInNewIn: false
   },
@@ -168,7 +168,7 @@ const DEFAULT_PRODUCTS = [
     salePrice: 4990,
     description: "CRAFTED FROM A PREMIUM 400 GSM BRUSHED COTTON FLEECE. EMBELLISHED WITH ELEGANT GREYISH WHITE SMOKE TEXTURES RISING FROM THE BOTTOM HEM.",
     sizes: ["S", "M", "L", "XL"],
-    images: ["/images/smoke_hoodie.png", "/images/smoke_hoodie.png"],
+    images: ["/images/smoke_hoodie.png"],
     drop: "drop2",
     showInNewIn: true
   },
@@ -193,7 +193,7 @@ const DEFAULT_PRODUCTS = [
     salePrice: 3990,
     description: "FINISHED IN A DISTRESSED ACID-WASHED COAL GREY. DECORATED WITH A SLIGHT TEXTURED SMOKY DESIGN THROUGHOUT THE BACK PANELS.",
     sizes: ["S", "M", "L", "XL"],
-    images: ["/images/coal_ash_sweatshirt.png", "/images/coal_ash_sweatshirt.png"],
+    images: ["/images/coal_ash_sweatshirt.png"],
     drop: "drop2",
     showInNewIn: false
   }
@@ -239,9 +239,17 @@ function App() {
       return true;
     }
   });
-  const [cartItems, setCartItems] = useState([]);
+  // C3: guest cart is restored from localStorage on load (previously
+  // useState([]) lost the bag on every reload / new tab).
+  const [cartItems, setCartItems] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('black_loom_cart') || '[]'); }
+    catch { return []; }
+  });
   const [orders, setOrders] = useState([]);
-  const [cartNotes, setCartNotes] = useState('');
+  const [cartNotes, setCartNotes] = useState(() => {
+    try { return localStorage.getItem('black_loom_cart_notes') || ''; }
+    catch { return ''; }
+  });
   const [cartOpen, setCartOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [showLogin, setShowLogin] = useState(false);
@@ -313,8 +321,8 @@ function App() {
       console.error("Sign out error:", err);
     }
     localStorage.removeItem('black_loom_user');
-    localStorage.removeItem('black_loom_cart');
-    setCartItems([]);
+    // C3/H8: the guest cart and any locally held orders survive logout so a
+    // shopper does not lose their bag by signing out.
     setCurrentUser(null);
   };
 
@@ -400,6 +408,10 @@ function App() {
       }
     };
 
+    // H8: the full order list is admin-only in Firestore rules. Non-admin
+    // browsers must not fetch it (it throws) and must never cache every
+    // order in localStorage. Admins get the list; everyone else gets their
+    // own orders via Account / TrackOrder single-document reads.
     const loadOrders = async () => {
       try {
         const ordersSnap = await getDocs(collection(db, "orders"));
@@ -408,25 +420,21 @@ function App() {
           ordersSnap.forEach(docSnap => {
             firestoreOrders.push({ id: docSnap.id, ...docSnap.data() });
           });
-          // Sort by date descending
           firestoreOrders.sort((a, b) => new Date(b.date) - new Date(a.date));
         }
         setOrders(firestoreOrders);
-        localStorage.setItem('black_loom_orders', JSON.stringify(firestoreOrders));
       } catch (err) {
+        // Expected for non-admins (rules: list is admin-only). Do not fall
+        // back to a cached copy of every order.
         console.error("Error loading orders from Firestore:", err);
-        const storedOrders = localStorage.getItem('black_loom_orders');
-        if (storedOrders) {
-          setOrders(JSON.parse(storedOrders));
-        } else {
-          setOrders([]);
-        }
+        setOrders([]);
       }
     };
 
+
     const loadPromoCodes = async () => {
       try {
-        const promoSnap = await getDocs(collection(db, "promocodes"));
+        const promoSnap = await getDocs(query(collection(db, "promocodes"), where('active', '==', true)));
         if (!promoSnap.empty) {
           const codes = [];
           promoSnap.forEach(docSnap => {
@@ -529,7 +537,9 @@ function App() {
       id,
       code: id,
       type: newCode.type || 'percent',
-      value: Number(newCode.value) || 0,
+      // H5: promo values are capped at creation — a percent code can never
+      // exceed 100% (the server endpoint enforces this again).
+      value: newCode.type === 'fixed' ? Number(newCode.value) || 0 : Math.min(Number(newCode.value) || 0, 100),
       minOrder: Number(newCode.minOrder) || 0,
       active: true
     };
@@ -656,6 +666,10 @@ function App() {
             const storedCart = localStorage.getItem('black_loom_cart');
             if (storedCart) {
               const parsed = JSON.parse(storedCart);
+              // C3: restore the guest cart into state — previously this
+              // branch pushed it to Firestore but never called setCartItems,
+              // so the bag still showed empty after login/reload.
+              setCartItems(parsed);
               if (parsed.length > 0) {
                 await setDoc(cartRef, { items: parsed });
               }
@@ -702,12 +716,21 @@ function App() {
   };
 
   const saveOrdersToStorage = (updatedOrders) => {
+    // H8: orders are held in memory only — never cached wholesale in
+    // localStorage, where any later user of the device could read them.
     setOrders(updatedOrders);
-    localStorage.setItem('black_loom_orders', JSON.stringify(updatedOrders));
   };
 
   // Cart operations
   const handleAddToCart = (product, size, color = 'Default') => {
+    // H10/M10: stock is checked here, centrally — unknown stock (null)
+    // blocks the add instead of being treated as unlimited.
+    const existingQty = cartItems.find(item => item.id === product.id && item.selectedSize === size && item.selectedColor === color)?.qty || 0;
+    if (!canPurchaseQuantity(product, color, size, existingQty + 1)) {
+      const stock = getVariantStock(product, color, size);
+      alert(stock === null ? `Stock for ${product.title} in ${size} is not confirmed yet. Please try again later.` : `Only ${stock} ${product.title} remaining in ${size}.`);
+      return false;
+    }
     const existing = cartItems.find(item => item.id === product.id && item.selectedSize === size && item.selectedColor === color);
     let newCart;
     if (existing) {
@@ -726,7 +749,12 @@ function App() {
 
   const handleQuickAdd = (product) => {
     const defaultColor = product.colors && product.colors.length > 0 ? product.colors[0] : 'Default';
-    handleAddToCart(product, 'M', defaultColor);
+    // M10: never hardcode size 'M' — pick the first size that is actually
+    // in stock for this product/colour.
+    const sizes = getProductSizes(product, defaultColor);
+    const size = sizes.find(s => canPurchaseQuantity(product, defaultColor, s, 1)) || null;
+    if (!size) { alert(`${product.title} is currently out of stock.`); return false; }
+    return handleAddToCart(product, size, defaultColor);
   };
 
   const handleAddDealToCart = async (deal, selections, upgradeIndex = null) => {
@@ -777,6 +805,11 @@ function App() {
       if (item.id === id && item.selectedSize === size && item.selectedColor === color) {
         if (item.bundleKey) return item;
         const newQty = item.qty + change;
+        if (change > 0 && !canPurchaseQuantity(item, color, size, newQty)) {
+          const stock = getVariantStock(item, color, size);
+          alert(stock === null ? 'Stock for this item is not confirmed yet.' : `Only ${stock} remaining for this option.`);
+          return item;
+        }
         return newQty > 0 ? { ...item, qty: newQty } : null;
       }
       return item;
@@ -806,12 +839,15 @@ function App() {
     const addressText = `${order.customer.address}, ${order.customer.city}, ${order.customer.province}, ${order.customer.country}`;
 
     // Get config from localStorage
-    const serviceId = localStorage.getItem('emailjs_service_id') || 'service_ogwr908';
-    const templateId = localStorage.getItem('emailjs_template_id') || 'template_1olu24i';
-    const publicKey = localStorage.getItem('emailjs_public_key') || 'd3g91DuUMjmyg7_dQ';
-    const adminEmail = localStorage.getItem('admin_notify_email') || 'abdullah8pie@gmail.com';
+    // M13: no keys are hardcoded here any more. Configure EmailJS in Admin
+    // Settings (or move it to a server endpoint); without config the
+    // notification is only logged. Rotate the previously committed keys.
+    const serviceId = localStorage.getItem('emailjs_service_id');
+    const templateId = localStorage.getItem('emailjs_template_id');
+    const publicKey = localStorage.getItem('emailjs_public_key');
+    const adminEmail = localStorage.getItem('admin_notify_email');
 
-    if (serviceId === 'YOUR_SERVICE_ID' || templateId === 'YOUR_TEMPLATE_ID' || publicKey === 'YOUR_PUBLIC_KEY') {
+    if (!serviceId || !templateId || !publicKey || !adminEmail) {
       console.log('--- SIMULATED EMAIL NOTIFICATION TO ADMIN ---');
       console.log(`To: ${adminEmail}`);
       console.log(`Subject: 🚨 URGENT: NEW ORDER RECEIVED #${order.id}`);
@@ -908,78 +944,79 @@ function App() {
     }
   };
 
-  // Order Operations
-  const handlePlaceOrder = async (customerDetails, paymentMethod, appliedPromo = null) => {
+  // Order Operations — C1/C2: orders are created ONLY by the trusted
+  // server endpoint /api/create-order.js, which re-prices from Firestore,
+  // validates the promo, decrements stock atomically and writes the order
+  // in one transaction. The client never writes orders directly (rules
+  // block it) and never trusts its own prices.
+  const handlePlaceOrder = async (customerDetails, paymentMethod, appliedPromo = null, orderIdOverride = null) => {
+    if (!cartItems.length) throw new Error('Your bag is empty.');
+    // M12: one order ID per submit attempt — the endpoint treats it as the
+    // idempotency key, so a retry after a lost response cannot double-order.
+    const orderId = orderIdOverride || `BL-${Date.now().toString().slice(-8)}-${Math.floor(100 + Math.random() * 900)}`;
     const subtotal = cartItems.reduce((acc, item) => acc + (item.salePrice || item.price) * item.qty, 0);
-    const orderId = `BL-${Date.now().toString().slice(-8)}-${Math.floor(100 + Math.random() * 900)}`;
     const prepaidDiscount = paymentMethod === 'easypaisa' ? 100 : 0;
-    
     let promoDiscountAmount = 0;
     if (appliedPromo) {
-      if (appliedPromo.type === 'percent') {
-        promoDiscountAmount = Math.round(subtotal * (appliedPromo.value / 100));
-      } else {
-        promoDiscountAmount = appliedPromo.value;
-      }
+      // H5: caps are enforced server-side too; the client copy only exists
+      // so a claimed-total mismatch is caught before the request is sent.
+      promoDiscountAmount = appliedPromo.type === 'percent'
+        ? Math.round(subtotal * (Math.min(Number(appliedPromo.value) || 0, 100) / 100))
+        : Math.min(Number(appliedPromo.value) || 0, subtotal);
     }
-
-    // Free shipping for orders Rs. 5,000+
+    // Free shipping is decided on the PRE-DISCOUNT subtotal (M15 — policy,
+    // made explicit here and in Checkout copy).
     const shippingCost = subtotal >= 5000 ? 0 : 299;
     const finalTotal = Math.max(0, subtotal + shippingCost - prepaidDiscount - promoDiscountAmount);
 
+    const response = await fetch('/api/create-order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderId,
+        customer: customerDetails,
+        items: cartItems.map(item => ({
+          productId: item.originalId || item.id,
+          quantity: item.qty,
+          size: item.selectedSize,
+          color: item.selectedColor,
+          bundleKey: item.bundleKey || null,
+          dealId: item.dealId || null,
+          unitPrice: item.salePrice || item.price,
+          orderType: item.orderType || 'STANDARD',
+          launchName: item.launchName || '',
+          expectedDispatchAt: item.expectedDispatchAt || null,
+        })),
+        paymentMethod,
+        promoCode: appliedPromo ? appliedPromo.code : null,
+        notes: cartNotes,
+        subtotal, shippingCost,
+        discountApplied: prepaidDiscount + promoDiscountAmount,
+        total: finalTotal,
+      }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      // M12: rethrow the server's stock/availability message verbatim
+      // instead of the old generic "contact support" alert.
+      throw new Error(result.error || `Could not place the order (${response.status}). Please try again.`);
+    }
+    const summary = result.summary || result;
     const newOrder = {
-      id: orderId,
+      id: summary.orderId || summary.id || orderId,
       date: new Date().toISOString(),
       customer: customerDetails,
       items: [...cartItems],
-      total: finalTotal,
-      subtotal: subtotal,
-      shippingCost: shippingCost,
-      discountApplied: prepaidDiscount + promoDiscountAmount,
+      total: summary.total ?? finalTotal,
+      subtotal: summary.subtotal ?? subtotal,
+      shippingCost: summary.shippingCost ?? shippingCost,
+      discountApplied: summary.discountApplied ?? (prepaidDiscount + promoDiscountAmount),
       appliedPromoCode: appliedPromo ? appliedPromo.code : null,
-      paymentMethod: paymentMethod,
+      paymentMethod,
       notes: cartNotes,
-      status: 'PENDING'
+      status: 'PENDING',
+      lookupToken: summary.lookupToken || null,
     };
-
-    // Check current inventory before saving the order. Product stock changes require an admin
-    // and will be handled separately; shoppers must not need product write permission.
-    try {
-      await runTransaction(db, async transaction => {
-        const productReads = [];
-        const uniqueIds = [...new Set(cartItems.map(item => item.id))];
-        for (const productId of uniqueIds) {
-          const productRef = doc(db, 'products', productId);
-          productReads.push({ productId, productRef, snapshot: await transaction.get(productRef) });
-        }
-        for (const { productId, productRef, snapshot } of productReads) {
-          if (!snapshot.exists()) throw new Error(`Product ${productId} is no longer available.`);
-          const stored = snapshot.data();
-          let variants = stored.variants ? [...stored.variants] : null;
-          let legacyStock = stored.stock ? { ...stored.stock } : null;
-          for (const item of cartItems.filter(entry => entry.id === productId)) {
-            if (variants?.length) {
-              const index = variants.findIndex(variant => variant.color?.toLowerCase() === item.selectedColor?.toLowerCase());
-              if (index < 0) throw new Error(`${item.selectedColor} is no longer available for ${item.title}.`);
-              const variant = { ...variants[index] };
-              const current = typeof variant.stock === 'number' ? variant.stock : Number(variant.stock?.[item.selectedSize] ?? 0);
-              if (current < item.qty) throw new Error(`Only ${current} ${item.selectedColor} ${item.title} remaining.`);
-              variant.stock = typeof variant.stock === 'number' ? current - item.qty : { ...variant.stock, [item.selectedSize]: current - item.qty };
-              if (item.orderType === 'PREORDER') variant.preordersSold = Number(variant.preordersSold || 0) + item.qty;
-              variants[index] = variant;
-            } else if (legacyStock && Object.prototype.hasOwnProperty.call(legacyStock, item.selectedSize)) {
-              const current = Number(legacyStock[item.selectedSize] || 0);
-              if (current < item.qty) throw new Error(`Only ${current} ${item.title} remaining in ${item.selectedSize}.`);
-              legacyStock[item.selectedSize] = current - item.qty;
-            }
-          }
-        }
-        transaction.set(doc(db, 'orders', orderId), newOrder);
-      });
-    } catch (err) {
-      console.error("Error saving order to Firestore:", err);
-      throw new Error("Could not save order details online. Please contact support.", { cause: err });
-    }
 
     const updatedOrders = [newOrder, ...orders];
     saveOrdersToStorage(updatedOrders);
@@ -996,10 +1033,12 @@ function App() {
     return newOrder;
   };
 
+
   // Admin inventory operations
   const handleAddProduct = async (newProd) => {
     const randomId = newProd.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Math.floor(Math.random() * 1000);
-    const productWithId = { ...newProd, id: randomId };
+    // M2: createdAt is what 'Newest first' sorts on — set it at creation.
+    const productWithId = { ...newProd, id: randomId, createdAt: serverTimestamp() };
     const updated = [...products, productWithId];
 
     // Save to Firestore first before updating state to ensure sync
@@ -1032,6 +1071,7 @@ function App() {
 
   const handleUpdateProduct = async (updatedProd, silent = false) => {
     const updated = products.map(p => p.id === updatedProd.id ? updatedProd : p);
+    if (!updatedProd.createdAt) updatedProd = { ...updatedProd, createdAt: serverTimestamp() };
 
     // Update in Firestore first
     try {
@@ -1168,7 +1208,7 @@ function App() {
   const previewProducts = (import.meta.env.DEV
     ? [...products, ...DEMO_PRODUCTS.filter(demo => !products.some(product => product.id === demo.id))]
     : products).map(nameBrimdana);
-  const previewLaunches = import.meta.env.DEV && launches.length === 0 ? [DEMO_LAUNCH] : launches;
+  const previewLaunches = import.meta.env.DEV && launches.length === 0 ? [DEMO_LAUNCH, DEMO_HOODIE_LAUNCH] : launches;
 
   const presentationTheme = previewTheme || activeTheme;
   const editorial = presentationTheme?.storefrontLayout === 'editorial';
@@ -1217,6 +1257,7 @@ function App() {
 
         {/* Main Content pages area */}
         <main id="main-content" className="site-main" style={{ flexGrow: 1 }}>
+          <Suspense fallback={<div style={{ padding: '6rem 0', textAlign: 'center' }}>Loading…</div>}>
           <Routes>
             <Route 
               path="/" 
@@ -1297,9 +1338,11 @@ function App() {
                 />
               } 
             />
+            <Route path="/shop" element={<Navigate to="/?collection=all" replace />} />
             <Route path="/privacy-policy" element={<PrivacyPolicy />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
+          </Suspense>
         </main>
 
         <StorefrontChrome editorial={editorial}>
@@ -1314,7 +1357,7 @@ function App() {
           onUpdateQty={handleUpdateCartQty}
           onRemoveItem={handleRemoveCartItem}
           cartNotes={cartNotes}
-          onNotesChange={setCartNotes}
+          onNotesChange={(value) => { setCartNotes(value); try { localStorage.setItem('black_loom_cart_notes', value); } catch { /* ignore */ } }}
         />
 
         {/* Global Shipping Policy Modal Popup */}

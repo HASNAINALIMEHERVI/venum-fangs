@@ -66,7 +66,9 @@ const verifyAdmin = async (req) => {
 
   const result = await response.json();
   const email = cleanText(result.users?.[0]?.email, 254).toLowerCase();
-  return Boolean(email && getAdminEmails().includes(email));
+  // The admin's Firebase token must belong to a verified email address.
+  const emailVerified = result.users?.[0]?.emailVerified === true;
+  return Boolean(email && emailVerified && getAdminEmails().includes(email));
 };
 
 const normalizeDispatch = (body) => {
@@ -93,7 +95,7 @@ const renderEmail = (dispatch) => {
   const courierName = escapeHtml(dispatch.courierName);
   const trackingNum = escapeHtml(dispatch.trackingNum);
   const firstName = escapeHtml(dispatch.customer.firstName || 'Customer');
-  const trackUrl = `https://www.wearblackloom.com/track-order?id=${encodeURIComponent(dispatch.orderId)}`;
+  const trackUrl = `https://www.wearblackloom.com/track?id=${encodeURIComponent(dispatch.orderId)}`;
 
   return `<!doctype html>
   <html lang="en">
@@ -127,7 +129,7 @@ const renderEmail = (dispatch) => {
   </html>`;
 };
 
-const renderText = (dispatch) => `BLACK LOOM\n\nHi ${dispatch.customer.firstName || 'Customer'},\n\nYour parcel for order ${dispatch.orderId} has been dispatched through ${dispatch.courierName}.\n\nTracking ID: ${dispatch.trackingNum}\nTrack your parcel: https://www.wearblackloom.com/track-order?id=${encodeURIComponent(dispatch.orderId)}\n\nTracking information may take a few hours to become active.\nNeed help? Reply to this email or contact support@wearblackloom.com.`;
+const renderText = (dispatch) => `BLACK LOOM\n\nHi ${dispatch.customer.firstName || 'Customer'},\n\nYour parcel for order ${dispatch.orderId} has been dispatched through ${dispatch.courierName}.\n\nTracking ID: ${dispatch.trackingNum}\nTrack your parcel: https://www.wearblackloom.com/track?id=${encodeURIComponent(dispatch.orderId)}\n\nTracking information may take a few hours to become active.\nNeed help? Reply to this email or contact support@wearblackloom.com.`;
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');

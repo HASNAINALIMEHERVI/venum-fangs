@@ -1,8 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useDialogFocus } from '../utils/useDialogFocus';
 import { X, Mail, Phone, Clock } from 'lucide-react';
 
 const ContactUsModal = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const dialogRef = useRef(null);
+  useDialogFocus(isOpen, () => setIsOpen(false), dialogRef);
 
   useEffect(() => {
     const handleOpen = () => setIsOpen(true);
@@ -37,10 +40,11 @@ const ContactUsModal = () => {
         flexDirection: 'column',
         position: 'relative',
         animation: 'modalSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1)'
-      }} className="client-service-dialog" onClick={(e) => e.stopPropagation()}>
+      }} ref={dialogRef} role="dialog" aria-modal="true" className="client-service-dialog" onClick={(e) => e.stopPropagation()}>
         
         {/* Close Button */}
-        <button 
+        <button
+          aria-label="Close"
           onClick={() => setIsOpen(false)}
           style={{
             position: 'absolute',

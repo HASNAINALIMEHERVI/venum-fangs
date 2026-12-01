@@ -2,61 +2,165 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function isSignedIn() { return request.auth != null; }
+    // Firebase Auth token claim; used wherever a verified email is required.
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    // Admin = a document exists in /admins/{uid}. Seeded manually in the
+    // Firebase console only; clients can never create admin docs (see below).
     function isAdmin() { return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
 
-    function validCustomerOrder(orderId) {
-      let order = request.resource.data;
-      return order.keys().hasOnly([
-          'id', 'date', 'customer', 'items', 'total', 'subtotal',
-          'shippingCost', 'discountApplied', 'appliedPromoCode',
-          'paymentMethod', 'notes', 'status'
-        ])
-        && order.keys().hasAll([
-          'id', 'date', 'customer', 'items', 'total', 'subtotal',
-          'shippingCost', 'discountApplied', 'appliedPromoCode',
-          'paymentMethod', 'notes', 'status'
-        ])
-        && order.id == orderId
-        && orderId.matches('^BL-[0-9]{8}-[0-9]{3}$')
-        && order.date is string && order.date.size() <= 40
-        && order.customer is map
-        && order.customer.email is string && order.customer.email.size() <= 254
-        && order.customer.phone is string && order.customer.phone.size() <= 30
-        && order.customer.firstName is string && order.customer.firstName.size() <= 80
-        && order.customer.address is string && order.customer.address.size() <= 300
-        && order.customer.city is string && order.customer.city.size() <= 100
-        && order.items is list && order.items.size() > 0 && order.items.size() <= 20
-        && order.subtotal is number && order.subtotal >= 0 && order.subtotal <= 10000000
-        && order.shippingCost in [0, 299]
-        && order.discountApplied is number && order.discountApplied >= 0
-        && order.discountApplied <= order.subtotal + order.shippingCost + 10000
-        && order.total is number && order.total >= 0
-        && ((order.discountApplied <= order.subtotal + order.shippingCost
-             && order.total == order.subtotal + order.shippingCost - order.discountApplied)
-            || (order.discountApplied > order.subtotal + order.shippingCost && order.total == 0))
-        && (order.appliedPromoCode == null || order.appliedPromoCode is string)
-        && order.paymentMethod in ['cod', 'easypaisa']
-        && order.notes is string && order.notes.size() <= 1000
-        && order.status == 'PENDING';
+    function isEmail(value) {
+      return value is string && value.size() > 3 && value.size() <= 254
+        && value.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
     }
 
+    // ---- Orders: server-only writes -------------------------------------
+    // Orders are created only by the trusted endpoint api/create-order.js
+    // (Firebase Admin SDK). Direct client creation is blocked entirely.
+    // A customer may read only their own order, and only with a verified
+    // email that matches the order's customer email.
     match /orders/{orderId} {
-      allow get: if isAdmin() || (isSignedIn() && resource.data.customer.email == request.auth.token.email);
+      allow get: if isAdmin()
+        || (isVerified() && resource.data.customer.email == request.auth.token.email);
       allow list: if isAdmin();
-      allow create: if validCustomerOrder(orderId);
+      allow create: if false;
       allow update, delete: if isAdmin();
     }
+
+    // ---- Promo redemptions: server only ---------------------------------
+    // Written by api/create-order.js inside the order transaction to enforce
+    // single-use promo codes. Clients must never read or write these.
+    match /promo_redemptions/{redemptionId} {
+      allow read, write: if false;
+    }
+
+    // ---- Catalogue: public read, admin-only writes ----------------------
     match /products/{productId} { allow read: if true; allow write: if isAdmin(); }
     match /categories/{categoryId} { allow read: if true; allow write: if isAdmin(); }
-    match /promocodes/{codeId} { allow read: if true; allow write: if isAdmin(); }
-    match /settings/{docId} { allow read: if true; allow write: if isAdmin(); }
     match /launches/{launchId} { allow read: if true; allow write: if isAdmin(); }
-    match /carts/{userId} { allow read, write: if isSignedIn() && request.auth.uid == userId; }
-    match /profiles/{userId} { allow read, create, update, delete: if isSignedIn() && request.auth.uid == userId; }
-    match /restock_notifications/{docId} { allow create: if true; allow read, update, delete: if isAdmin(); }
-    match /subscribers/{docId} { allow create: if true; allow read, update, delete: if isAdmin(); }
-    match /newsletter_subscribers/{docId} { allow create: if true; allow read, update, delete: if isAdmin(); }
-    match /admins/{userId} { allow read: if isSignedIn(); allow write: if false; }
+
+    // ---- Promo codes: only ACTIVE codes are readable by anyone ----------
+    // Inactive / draft codes stay hidden from the public. Admins see all.
+    // Note: public list queries must filter where('active', '==', true).
+    match /promocodes/{codeId} {
+      allow get: if isAdmin() || resource.data.active == true;
+      allow list: if isAdmin() || resource.data.active == true;
+      allow write: if isAdmin();
+    }
+
+    // ---- Settings: only the docs the storefront needs are public --------
+    // active_theme and announcement_bar are read by every visitor; every
+    // other settings doc (e.g. business_dashboard_v6) is admin-only.
+    match /settings/{docId} {
+      allow get: if isAdmin() || docId in ['active_theme', 'announcement_bar'];
+      allow list: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // ---- Carts / profiles: owner only -----------------------------------
+    match /carts/{userId} { allow read, write: if isOwner(userId); }
+    match /profiles/{userId} { allow read, write: if isOwner(userId); }
+
+    // ---- Business data: admin only --------------------------------------
+    match /business_expenses/{docId} { allow read, write: if isAdmin(); }
+    match /business_returns/{docId} { allow read, write: if isAdmin(); }
+    match /business_settings/{docId} { allow read, write: if isAdmin(); }
+
+    // ---- Validated public creates ---------------------------------------
+    // Reviews are public to read; anyone may create one, but only with the
+    // exact validated fields. No client updates; admin deletes.
+    function validReview() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['productId', 'name', 'rating', 'text', 'createdAt'])
+        && d.productId is string && d.productId.size() > 0 && d.productId.size() <= 100
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.rating is number && d.rating >= 1 && d.rating <= 5
+        && d.text is string && d.text.size() > 0 && d.text.size() <= 2000
+        && (!('createdAt' in d) || d.createdAt is timestamp);
+    }
+    match /reviews/{reviewId} {
+      allow get, list: if true;
+      allow create: if validReview();
+      allow update, delete: if isAdmin();
+    }
+
+    // Drop notifications: create-only, exact fields, admin reads.
+    function validDropNotification() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['email', 'category', 'createdAt'])
+        && isEmail(d.email)
+        && d.category is string && d.category.size() > 0 && d.category.size() <= 100
+        && (!('createdAt' in d) || d.createdAt is timestamp);
+    }
+    match /drop_notifications/{docId} {
+      allow create: if validDropNotification();
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Launch waitlist: validated create (re-join uses a merge setDoc, so the
+    // same validated shape is also allowed on update). Admin reads/deletes.
+    function validWaitlistEntry() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['email', 'launchId', 'launchName', 'createdAt'])
+        && isEmail(d.email)
+        && d.launchId is string && d.launchId.size() > 0 && d.launchId.size() <= 100
+        && d.launchName is string && d.launchName.size() > 0 && d.launchName.size() <= 120
+        && (!('createdAt' in d) || d.createdAt is timestamp);
+    }
+    match /launch_waitlist/{docId} {
+      allow create: if validWaitlistEntry();
+      allow update: if validWaitlistEntry();
+      allow read, delete: if isAdmin();
+    }
+
+    // ---- Public creates with field/size validation ----------------------
+    function validRestockNotification() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['productId', 'size', 'email', 'createdAt'])
+        && d.productId is string && d.productId.size() > 0 && d.productId.size() <= 100
+        && d.size is string && d.size.size() > 0 && d.size.size() <= 30
+        && isEmail(d.email)
+        && (!('createdAt' in d) || d.createdAt is timestamp);
+    }
+    match /restock_notifications/{docId} {
+      allow create: if validRestockNotification();
+      allow read, update, delete: if isAdmin();
+    }
+
+    function validSubscriber() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['email', 'name', 'createdAt'])
+        && isEmail(d.email)
+        && (!('name' in d) || (d.name is string && d.name.size() <= 80))
+        && (!('createdAt' in d) || d.createdAt is timestamp);
+    }
+    match /subscribers/{docId} {
+      allow create: if validSubscriber();
+      allow read, update, delete: if isAdmin();
+    }
+
+    function validNewsletterSubscriber() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['email', 'subscribedAt'])
+        && isEmail(d.email)
+        && (!('subscribedAt' in d) || d.subscribedAt is timestamp);
+    }
+    match /newsletter_subscribers/{docId} {
+      allow create: if validNewsletterSubscriber();
+      allow read, update, delete: if isAdmin();
+    }
+
+    // ---- Admins: manual console seeding only ---------------------------
+    // A user may read their own admin doc (this is how /admin checks access);
+    // admins may read each other's docs. Listing all admins is forbidden and
+    // clients can never create, update or delete admin docs.
+    match /admins/{userId} {
+      allow get: if isAdmin() || isOwner(userId);
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // ---- Catch-all deny --------------------------------------------------
     match /{document=**} { allow read, write: if false; }
   }
 }

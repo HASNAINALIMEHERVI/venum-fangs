@@ -5,5 +5,12 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   server: { allowedHosts: ['terminal.local'] },
+  build: {
+    // Keep the heavy admin dashboard out of the shopper's first bundle.
+    manualChunks: {
+      admin: ['src/pages/Admin.jsx'],
+      vendor: ['firebase/firestore', 'firebase/auth'],
+    },
+  },
 })
 

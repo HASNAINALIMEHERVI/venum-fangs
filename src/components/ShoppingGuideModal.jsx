@@ -1,8 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useDialogFocus } from '../utils/useDialogFocus';
 import { X, BookOpen, AlertCircle } from 'lucide-react';
 
 const ShoppingGuideModal = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const dialogRef = useRef(null);
+  useDialogFocus(isOpen, () => setIsOpen(false), dialogRef);
 
   useEffect(() => {
     const handleOpen = () => setIsOpen(true);
@@ -38,10 +41,11 @@ const ShoppingGuideModal = () => {
         flexDirection: 'column',
         position: 'relative',
         animation: 'modalSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1)'
-      }} className="client-service-dialog" onClick={(e) => e.stopPropagation()}>
+      }} ref={dialogRef} role="dialog" aria-modal="true" className="client-service-dialog" onClick={(e) => e.stopPropagation()}>
         
         {/* Close Button */}
-        <button 
+        <button
+          aria-label="Close"
           onClick={() => setIsOpen(false)}
           style={{
             position: 'absolute',
@@ -120,7 +124,7 @@ const ShoppingGuideModal = () => {
                 SHIPPING & DELIVERY
               </h3>
               <p style={{ margin: 0 }}>
-                Standard delivery takes 3 to 5 working days within Pakistan. A flat shipping charge of 299 PKR is added to all checkout bills. Once dispatched, you will receive courier tracking details by email.
+                Standard delivery takes 5-7 working days within Pakistan. A flat shipping charge of PKR 299 applies, and shipping is free on orders of PKR 5,000 or more. Once dispatched, you will receive courier tracking details by email.
               </p>
             </div>
 

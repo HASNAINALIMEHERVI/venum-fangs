@@ -7,7 +7,8 @@ import { trackViewContent } from '../utils/metaPixel';
 import { trackViewContent as ttqViewContent, trackAddToCart as ttqAddToCart } from '../utils/tiktokPixel';
 import { collection, getDocs, addDoc, Timestamp, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
-import { canPurchaseLaunch, findProductLaunch, formatLaunchDate, getLaunchStatus, getProductSizes, getVariantImages, getVariantStock, statusCopy } from '../utils/launchStatus';
+import { canPurchaseLaunch, findProductLaunch, formatLaunchDate, getLaunchStatus, getProductSizes, getVariantImages, getVariantStock, canPurchaseQuantity, statusCopy } from '../utils/launchStatus';
+import NotFound from './NotFound';
 
 const getColorHex = (colorName) => {
   const name = colorName.toLowerCase().trim();
@@ -204,7 +205,9 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
     onAddToCart(prod, 'M', defaultColor);
   };
 
+  // M4: an unknown product ID used to hang on "Loading product…" forever.
   if (!product) {
+    if (products.length > 0) return <NotFound />;
     return (
       <div className="container" style={{ padding: '6rem 0', textAlign: 'center' }}>
         <h3 style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: '0.9rem' }}>Loading product...</h3>
@@ -217,6 +220,11 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
   const handleAddToCart = () => {
     if (!selectedSize) {
       setSizeError(true);
+      return;
+    }
+    // M10: block the add when stock is unknown (null) or insufficient.
+    if (!canPurchaseQuantity(product, selectedColor, selectedSize, 1)) {
+      alert(selectedStock === null ? 'Stock for this size is not confirmed yet. Please try again later.' : `Only ${selectedStock} left for this option.`);
       return;
     }
     setSizeError(false);

@@ -24,7 +24,14 @@ const SLIDE_INTERVAL_MS = 7000;
 
 export default function Home({ products = [], launches = [], deals = [], productsLoading = false, onQuickAdd, onAddDeal, activeTheme }) {
   const [params, setParams] = useSearchParams();
-  const category = params.get('category') || '';
+  // M2: normalise category slugs so ?category=Hoodie / hoodie / t-shirt all work.
+  const normalizeCategory = (raw) => {
+    const slug = (raw || '').trim().toLowerCase().replace(/-/g, ' ');
+    const map = { hoodie: 'Hoodies', hoodies: 'Hoodies', 't shirt': 'T-Shirts', 't shirts': 'T-Shirts', sweatshirt: 'Sweatshirts', sweatshirts: 'Sweatshirts', headwear: 'Headwear', 'graphic tee': 'Graphic Tees', 'graphic tees': 'Graphic Tees', 'plain tee': 'Plain Tees', 'plain tees': 'Plain Tees' };
+    if (map[slug]) return map[slug];
+    return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : '';
+  };
+  const category = normalizeCategory(params.get('category') || '');
   const drop = params.get('drop') || '';
   const isNew = params.get('filter') === 'new';
   const collection = params.get('collection');
@@ -40,6 +47,10 @@ export default function Home({ products = [], launches = [], deals = [], product
   const [activeSlide, setActiveSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [touchStartX, setTouchStartX] = useState(null);
+  // M1: the zoom is disabled on touch/small screens, where it swings the
+  // product in and out of a narrow crop.
+  const [isTouchDevice, setIsTouchDevice] = useState(false);
+  useEffect(() => { setIsTouchDevice(window.matchMedia('(hover: none), (pointer: coarse)').matches); }, []);
 
   const activeLaunch = launches.find(l => l.published && !['DRAFT', 'ENDED'].includes(getLaunchStatus(l)));
   const launchLink = activeLaunch ? `/drop/${activeLaunch.slug}` : '/?category=Headwear';
@@ -49,7 +60,13 @@ export default function Home({ products = [], launches = [], deals = [], product
       id: 'gateway-clothing',
       titleId: 'gateway-clothing-title',
       className: 'gateway-clothing',
-      image: '/images/campaign/graffiti-wall-hero.jpg', 
+      image: '/images/campaign/graffiti-wall-hero.jpg',
+      // No portrait mobile crop of this campaign exists yet — the same
+      // image is used on phones until a portrait crop is supplied (see
+      // FIX_NOTES.md). <picture> below still serves a mobile source when
+      // mobileBanner is set for a launch.
+      mobileImage: '/images/campaign/graffiti-wall-hero.jpg',
+      imageWidth: 1376, imageHeight: 768,
       alt: 'Black Loom models in graphic tees against graffiti wall',
       eyebrow: 'Independent streetwear',
       title: 'Black Loom',
@@ -63,9 +80,13 @@ export default function Home({ products = [], launches = [], deals = [], product
       id: 'gateway-shadebound',
       titleId: 'gateway-shadebound-title',
       className: 'gateway-shadebound',
-      image: activeLaunch?.desktopBanner && !activeLaunch.desktopBanner.includes('brimdama-drop-v2')
+      image: activeLaunch?.desktopBanner && !activeLaunch.desktopBanner.includes('brimdana-drop-v2')
         ? activeLaunch.desktopBanner
         : '/images/campaign/shadebound-landscape.webp',
+      // H2: the hero now honours the launch's mobileBanner field (it was
+      // ignored before); falls back to the desktop banner when unset.
+      mobileImage: activeLaunch?.mobileBanner || null,
+      imageWidth: 2126, imageHeight: 740,
       alt: 'Black Loom Shadebound Brimdana outdoor campaign',
       eyebrow: 'Under the brim. Beyond the ordinary.',
       title: 'Shadebound',
@@ -101,8 +122,9 @@ export default function Home({ products = [], launches = [], deals = [], product
   const visible = useMemo(() => {
     let list = catalogue.filter(p => (!category || [p.category, p.subCategory].some(c => c?.toLowerCase() === category.toLowerCase())) && (!drop || (p.drop || 'drop1') === drop));
     if (isNew) list = list.filter(p => p.showInNewIn || p.launchSlug);
-    if (size !== 'all') list = list.filter(p => getProductSizes(p, p.initialColor || p.colors?.[0]).includes(size));
-    if (available) list = list.filter(p => getProductSizes(p, p.initialColor || p.colors?.[0]).some(s => { const stock = getVariantStock(p, p.initialColor || p.colors?.[0], s); return stock === null || stock > 0; }));
+    if (size !== 'all') list = list.filter(p => (p.colors?.length ? p.colors : [p.initialColor || p.colors?.[0]]).some(c => getProductSizes(p, c).includes(size)));
+    // H10: unknown stock (null) is NOT treated as available.
+    if (available) list = list.filter(p => getProductSizes(p, p.initialColor || p.colors?.[0]).some(s => { const stock = getVariantStock(p, p.initialColor || p.colors?.[0], s); return stock !== null && stock > 0; }));
     if (sort === 'low') list = [...list].sort((a,b) => (a.salePrice || a.price) - (b.salePrice || b.price));
     if (sort === 'high') list = [...list].sort((a,b) => (b.salePrice || b.price) - (a.salePrice || a.price));
     if (sort === 'newest') list = [...list].sort((a,b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
@@ -218,7 +240,8 @@ export default function Home({ products = [], launches = [], deals = [], product
           }
 
           /* Mobile Responsive Fixes */
-          @media (max-width: 768px) {
+          /* L8: 760px matches storefront.css — the old 768px left a 761-768px seam. */
+          @media (max-width: 760px) {
             .brand-gateway-wrapper {
               height: 85svh; /* Prevents drastic horizontal cropping on tall phones */
               min-height: 500px;
@@ -266,16 +289,25 @@ export default function Home({ products = [], launches = [], deals = [], product
                   flex: `0 0 ${100 / heroSlides.length}%`,
                 }}
               >
+                <picture>
+                  {slide.mobileImage && (
+                    <source media="(max-width: 700px)" srcSet={slide.mobileImage} />
+                  )}
                 <img
                   className={`gateway-image img-${slide.id}`}
                   src={slide.image}
                   alt={slide.alt}
+                  loading={index === 0 ? 'eager' : 'lazy'}
+                  width={slide.imageWidth}
+                  height={slide.imageHeight}
                   fetchPriority={index === 0 ? "high" : "auto"}
                   style={{
-                    transform: isActive ? 'scale(1.04)' : 'scale(1)',
-                    transition: 'transform 8500ms ease-out', // Slowed down zoom effect
+                    // M1: 6000ms so the zoom completes inside the 7000ms slide interval.
+                    transform: isActive && !isTouchDevice ? 'scale(1.04)' : 'scale(1)',
+                    transition: 'transform 6000ms ease-out',
                   }}
                 />
+                </picture>
                 <div className="gateway-shade" />
                 <div
                   className="gateway-copy"
@@ -305,6 +337,21 @@ export default function Home({ products = [], launches = [], deals = [], product
           })}
         </div>
 
+        {/* Pause control for touch users (M1) and slide indicators */}
+        <button
+          type="button"
+          onClick={() => setIsPaused(prev => !prev)}
+          aria-pressed={isPaused}
+          aria-label={isPaused ? 'Play slideshow' : 'Pause slideshow'}
+          style={{
+            position: 'absolute', bottom: '16px', right: '16px', zIndex: 11,
+            minHeight: '44px', minWidth: '44px', padding: '10px 14px',
+            background: 'rgba(0,0,0,0.5)', color: '#fff', border: '1px solid rgba(255,255,255,0.4)',
+            fontSize: '11px', letterSpacing: '0.08em', textTransform: 'uppercase', cursor: 'pointer',
+          }}
+        >
+          {isPaused ? 'Play' : 'Pause'}
+        </button>
         {/* Bottom slide indicator bars */}
         <div
           role="tablist"
@@ -331,15 +378,15 @@ export default function Home({ products = [], launches = [], deals = [], product
                 aria-label={`Show ${slide.title} banner`}
                 onClick={() => setActiveSlide(index)}
                 style={{
-                  width: isActive ? '36px' : '12px',
-                  height: '3px',
-                  padding: 0,
-                  border: 0,
-                  background: isActive ? '#ffffff' : 'rgba(255, 255, 255, 0.35)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  width: isActive ? '48px' : '24px',
+                  minHeight: '24px',
+                  padding: 0, border: 0, background: 'transparent',
                   cursor: 'pointer',
-                  transition: 'width 400ms ease, background-color 400ms ease',
                 }}
-              />
+              >
+                <span style={{ display: 'block', width: isActive ? '36px' : '12px', height: '3px', background: isActive ? '#ffffff' : 'rgba(255, 255, 255, 0.35)', transition: 'width 400ms ease, background-color 400ms ease' }} />
+              </button>
             );
           })}
         </div>

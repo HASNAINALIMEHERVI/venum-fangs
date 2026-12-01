@@ -114,13 +114,13 @@ const LaunchPage = ({ launches = [], products = [], onAddToCart }) => {
     <section className="launch-shop" id="shop-drop">
       <div className="launch-gallery">
         <img className="launch-gallery-main" src={images[selectedView] || images[0]} alt={`${product?.title} in ${selectedColor}, view ${selectedView + 1}`} />
-        <div className="launch-thumbnails">{images.map((src, index) => <button key={src} aria-label={`View ${index + 1} of ${product?.title} in ${selectedColor}`} aria-pressed={selectedView === index} onClick={() => setSelectedView(index)}><img src={src} alt="" loading="lazy" /></button>)}</div>
+        <div className="launch-thumbnails">{images.map((src, index) => <button key={src} aria-label={`View ${index + 1} of ${product?.title} in ${selectedColor}`} aria-pressed={selectedView === index} onClick={() => setSelectedView(index)}><img src={src} alt={`${product?.title} in ${selectedColor}, view ${index + 1}`} loading="lazy" /></button>)}</div>
       </div>
       <div className="launch-details">
       <div className="launch-product-copy"><p className="launch-kicker">SHADEBOUND COLLECTION</p><h1>{product?.title || 'Brimdana'}</h1>{product && <strong>{formatCurrency(product.salePrice || product.price)}</strong>}<p>Paisley bandana with a corduroy brim and adjustable tie.</p></div>
       <div className="launch-selector">
         <span className="launch-step">Design</span>
-        <div className="design-list">{launchProducts.map((item) => <button className={product?.id === item.id ? 'active' : ''} key={item.id} onClick={() => { setSelectedId(item.id); setSelectedView(0); }}><img src={getVariantImages(item, selectedColor)[0]} alt="" /><span>{item.title.replace(' Brimdana', '')}</span></button>)}</div>
+        <div className="design-list">{launchProducts.map((item) => <button className={product?.id === item.id ? 'active' : ''} key={item.id} onClick={() => { setSelectedId(item.id); setSelectedView(0); }}><img src={getVariantImages(item, selectedColor)[0]} alt={item.title} /><span>{item.title.replace(' Brimdana', '')}</span></button>)}</div>
       </div>
       <div className="launch-config">
         <span className="launch-step">Brim colour</span>

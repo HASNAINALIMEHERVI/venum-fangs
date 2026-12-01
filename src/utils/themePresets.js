@@ -20,7 +20,7 @@ export const PRESET_THEMES = {
     themeId: 'default',
     storefrontLayout: 'legacy',
     name: 'Black Loom Standard',
-    tickerText: '🔥 BUY 3 SHIRTS & SAVE RS. 500 INSTANTLY! — Drop I is now live — Shop the collection. 100% Heavyweight Combed Cotton (240 GSM). Flat Shipping Rate: 299 PKR. Limited Drop — No Restocks',
+    tickerText: '🔥 BUY 3 SHIRTS & SAVE RS. 370 INSTANTLY! — Drop I is now live — Shop the collection. 100% Heavyweight Combed Cotton (240 GSM). Flat Shipping Rate: 299 PKR. Limited Drop — No Restocks',
     tickerBg: '#1a1a1a',
     tickerColor: '#ffffff',
     heroTopLabel: 'DROP I: BLACK LOOM',

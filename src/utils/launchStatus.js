@@ -73,6 +73,15 @@ export const getProductSizes = (product, color) => {
   return variant?.sizes?.length ? variant.sizes : (product?.sizes?.length ? product.sizes : ['ONE SIZE']);
 };
 
+// Central stock check (audit H10): a null/missing stock value means
+// "unknown" and must BLOCK a purchase — it is never treated as unlimited.
+export const isStockKnown = (product, color, size) =>
+  getVariantStock(product, color, size) !== null;
+export const canPurchaseQuantity = (product, color, size, qty = 1) => {
+  const stock = getVariantStock(product, color, size);
+  return stock !== null && stock >= qty;
+};
+
 export const getVariantStock = (product, color, size) => {
   const variant = getVariant(product, color);
   if (variant) {

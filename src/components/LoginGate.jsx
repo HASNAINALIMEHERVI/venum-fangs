@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ShieldAlert, Mail, Lock, User, Eye, EyeOff } from 'lucide-react';
-import { signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, sendEmailVerification } from "firebase/auth";
 import { auth, googleProvider } from "../firebase";
 
 const LoginGate = ({ onLogin }) => {
@@ -9,6 +9,11 @@ const LoginGate = ({ onLogin }) => {
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [verificationNotice, setVerificationNotice] = useState('');
+  // After email signup the gate stays open until the user acknowledges the
+  // verification notice; otherwise onLogin would unmount it instantly and
+  // the message would never be seen.
+  const [pendingUser, setPendingUser] = useState(null);
 
   const handleGoogleSignIn = async () => {
     try {
@@ -29,6 +34,11 @@ const LoginGate = ({ onLogin }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // User acknowledged the verification notice; let them into the store.
+    if (pendingUser) {
+      onLogin(pendingUser);
+      return;
+    }
     if (!email || !password || (activeTab === 'signup' && !name)) {
       alert('PLEASE FILL ALL REQUIRED FIELDS');
       return;
@@ -39,13 +49,21 @@ const LoginGate = ({ onLogin }) => {
         const userCredential = await createUserWithEmailAndPassword(auth, email, password);
         const user = userCredential.user;
         await updateProfile(user, { displayName: name });
-        const userData = {
+        try {
+          await sendEmailVerification(user);
+          setVerificationNotice(`We've sent a verification email to ${email}. Please verify your email to unlock full access to the store.`);
+        } catch (verificationError) {
+          console.error("Verification email failed:", verificationError);
+          setVerificationNotice('Your account was created. Please verify your email address to unlock full access to the store.');
+        }
+        // Hold the gate open on the verification notice instead of entering
+        // immediately; the button below lets the user continue.
+        setPendingUser({
           uid: user.uid,
           name: name,
           email: email,
           avatar: name.charAt(0).toUpperCase()
-        };
-        onLogin(userData);
+        });
       } else {
         const userCredential = await signInWithEmailAndPassword(auth, email, password);
         const user = userCredential.user;
@@ -225,6 +243,21 @@ const LoginGate = ({ onLogin }) => {
           <div style={{ flexGrow: 1, height: '1px', background: '#1c1c1c' }} />
         </div>
 
+        {/* Email Verification Notice */}
+        {verificationNotice && (
+          <p role="status" style={{
+            background: 'rgba(26, 140, 71, 0.12)',
+            border: '1px solid rgba(26, 140, 71, 0.4)',
+            color: '#7ddba0',
+            fontSize: '0.75rem',
+            lineHeight: 1.6,
+            padding: '0.8rem 1rem',
+            marginBottom: '1.5rem'
+          }}>
+            {verificationNotice}
+          </p>
+        )}
+
         {/* Email Password Form */}
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           
@@ -309,7 +342,7 @@ const LoginGate = ({ onLogin }) => {
               borderRadius: '0px'
             }}
           >
-            {activeTab === 'signin' ? 'ENTER STOREFRONT' : 'CREATE ACCOUNT & ENTER'}
+            {pendingUser ? 'CONTINUE TO STORE' : activeTab === 'signin' ? 'ENTER STOREFRONT' : 'CREATE ACCOUNT & ENTER'}
           </button>
         </form>
 

@@ -1,23 +1,69 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
+import { doc, getDoc } from 'firebase/firestore';
+import { db, auth } from '../firebase';
 import { Search, Package, Calendar, Truck, CheckCircle2, Circle, ArrowLeft } from 'lucide-react';
 
+// H8/C6: tracking is a single-document read, gated by an unguessable
+// lookup token (sent in the order email) OR by the order ID + the customer
+// email on the order. A bare order ID no longer discloses the full order.
+// Note: Firestore rules only allow this read for an admin or a signed-in
+// user whose verified email matches the order — guests must sign in with
+// the email they ordered with. A public tracking endpoint is a TODO.
 const TrackOrder = ({ orders = [] }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const orderIdParam = searchParams.get('id') || '';
+  const tokenParam = searchParams.get('token') || '';
+  const emailParam = searchParams.get('email') || '';
   const [searchVal, setSearchVal] = useState(orderIdParam);
-  
-  // Find matching order in database
+  const [emailVal, setEmailVal] = useState(emailParam);
+  const [matchedOrder, setMatchedOrder] = useState(null);
+  const [lookupState, setLookupState] = useState('idle'); // idle | loading | found | not-found | needs-auth
+
   const queryId = orderIdParam.trim().toUpperCase();
-  const matchedOrder = orders.find(o => 
-    o.id.toUpperCase() === queryId || 
+  // Keep the admin/local list as a fallback for orders already in memory.
+  const localMatch = orders.find(o =>
+    o.id.toUpperCase() === queryId ||
     o.id.replace('VF-', '').toUpperCase() === queryId
   );
+
+  useEffect(() => {
+    if (!queryId) { setMatchedOrder(null); setLookupState('idle'); return; }
+    if (localMatch) { setMatchedOrder(localMatch); setLookupState('found'); return; }
+    let cancelled = false;
+    (async () => {
+      setLookupState('loading');
+      try {
+        const snap = await getDoc(doc(db, 'orders', queryId));
+        if (cancelled) return;
+        if (!snap.exists()) { setMatchedOrder(null); setLookupState('not-found'); return; }
+        const order = { id: snap.id, ...snap.data() };
+        const signedInEmail = auth.currentUser?.email?.toLowerCase();
+        const suppliedEmail = (emailParam || '').trim().toLowerCase();
+        const emailMatches = suppliedEmail && order.customer?.email?.toLowerCase() === suppliedEmail;
+        const tokenMatches = tokenParam && order.lookupToken && order.lookupToken === tokenParam;
+        const signedInMatches = signedInEmail && order.customer?.email?.toLowerCase() === signedInEmail;
+        if (tokenMatches || emailMatches || signedInMatches) {
+          setMatchedOrder(order); setLookupState('found');
+        } else {
+          setMatchedOrder(null); setLookupState('needs-auth');
+        }
+      } catch (err) {
+        if (cancelled) return;
+        // Permission denied for guests: sign in with the order email.
+        setMatchedOrder(null);
+        setLookupState(err?.code === 'permission-denied' ? 'needs-auth' : 'not-found');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [queryId, tokenParam, emailParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSearch = (e) => {
     e.preventDefault();
     if (searchVal.trim()) {
-      setSearchParams({ id: searchVal.trim().toUpperCase() });
+      const params = { id: searchVal.trim().toUpperCase() };
+      if (emailVal.trim()) params.email = emailVal.trim().toLowerCase();
+      setSearchParams(params);
     }
   };
 
@@ -125,7 +171,7 @@ const TrackOrder = ({ orders = [] }) => {
         }}>
           <input 
             type="text" 
-            placeholder="ENTER ORDER ID (E.G. BL-9831)"
+            placeholder="ENTER ORDER ID (E.G. BL-20261201-123)"
             value={searchVal}
             onChange={(e) => setSearchVal(e.target.value)}
             style={{
@@ -140,8 +186,22 @@ const TrackOrder = ({ orders = [] }) => {
               color: 'var(--text-primary)'
             }}
           />
-          <button 
-            type="submit" 
+          <input
+            type="email"
+            placeholder="EMAIL USED FOR THE ORDER"
+            value={emailVal}
+            onChange={(e) => setEmailVal(e.target.value)}
+            aria-label="Email used for the order"
+            style={{
+              border: 'none', borderLeft: '1px solid var(--border-color)',
+              background: 'none', padding: '0.9rem 1.25rem',
+              fontSize: '0.8rem', fontFamily: 'var(--font-sans)',
+              letterSpacing: '0.05em', outline: 'none',
+              color: 'var(--text-primary)', minWidth: '220px',
+            }}
+          />
+          <button
+            type="submit"
             style={{
               background: 'var(--text-primary)',
               color: 'var(--bg-primary)',
@@ -160,7 +220,10 @@ const TrackOrder = ({ orders = [] }) => {
         </form>
 
         {/* Results Container */}
-        {orderIdParam && (
+        {orderIdParam && lookupState === 'loading' && (
+          <p style={{ textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Looking up your order…</p>
+        )}
+        {orderIdParam && lookupState !== 'loading' && (
           <div className="fade-in">
             {matchedOrder ? (
               <div style={{
@@ -338,9 +401,11 @@ const TrackOrder = ({ orders = [] }) => {
                 color: 'var(--text-primary)'
               }}>
                 <Package size={36} style={{ color: '#f56c6c', opacity: 0.8, marginBottom: '1rem' }} />
-                <h3 style={{ fontSize: '0.95rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#f56c6c' }}>ORDER NOT FOUND</h3>
+                <h3 style={{ fontSize: '0.95rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#f56c6c' }}>{lookupState === 'needs-auth' ? 'SIGN IN TO TRACK THIS ORDER' : 'ORDER NOT FOUND'}</h3>
                 <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '0.5rem', lineHeight: 1.5, maxWidth: '400px', margin: '0.5rem auto 0 auto' }}>
-                  We couldn't find an order matching "<strong>{orderIdParam}</strong>". Please check for typos and try again, or check your confirmation SMS.
+                  {lookupState === 'needs-auth'
+                    ? <>We found order "<strong>{orderIdParam}</strong>", but tracking needs the order email (enter it above) or the tracking link from your confirmation email. Guests: please sign in with the email you ordered with.</>
+                    : <>We couldn't find an order matching "<strong>{orderIdParam}</strong>". Please check for typos and try again, or check your confirmation email.</>}
                 </p>
               </div>
             )}

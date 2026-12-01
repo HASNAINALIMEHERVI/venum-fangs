@@ -1,8 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useDialogFocus } from '../utils/useDialogFocus';
 import { X } from 'lucide-react';
 
 const ShippingModal = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const dialogRef = useRef(null);
+  useDialogFocus(isOpen, () => setIsOpen(false), dialogRef);
 
   useEffect(() => {
     const handleOpen = () => setIsOpen(true);
@@ -38,10 +41,11 @@ const ShippingModal = () => {
         flexDirection: 'column',
         position: 'relative',
         animation: 'modalSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1)'
-      }} className="client-service-dialog" onClick={(e) => e.stopPropagation()}>
+      }} ref={dialogRef} role="dialog" aria-modal="true" className="client-service-dialog" onClick={(e) => e.stopPropagation()}>
         
         {/* Close Button */}
-        <button 
+        <button
+          aria-label="Close"
           onClick={() => setIsOpen(false)}
           style={{
             position: 'absolute',
@@ -96,7 +100,7 @@ const ShippingModal = () => {
                 WHERE CAN I RECEIVE MY ORDER?
               </h3>
               <p style={{ margin: 0 }}>
-                You can receive it at a private address (home, work or a drop point), but never a post office box or at Black Loom store of your choice.
+                You can receive it at a private address (home, work or a drop point), but never a post office box.
               </p>
             </div>
 
@@ -105,9 +109,9 @@ const ShippingModal = () => {
                 HOW LONG WILL MY ORDER TAKE TO ARRIVE?
               </h3>
               <p style={{ margin: 0 }}>
-                Orders will be delivered in 5-7 working days in regular days and during sales it will be delivered in 7-10 working days.
+                Orders will be delivered in 5-7 working days. During sales, delivery can take 7-10 working days.
                 <br /><br />
-                Orders placed on Saturday and Sunday or any gazette holidays will be sent for processing on the next working day. During rush hours or delays in verification of information, orders can face temporary delays. Orders placed through online payment system have to go through a fraud status check and once cleared by our payment processor will be processed further. Payments will be collected from the shipping address for all cash on delivery methods. Once the order is shipped, you will receive an email containing tracking information, be sure to check junk/spam folders as well.
+                Orders placed on Saturday and Sunday or any gazette holidays will be sent for processing on the next working day. During rush hours or delays in verification of information, orders can face temporary delays. Payments are collected at the shipping address for Cash on Delivery orders. Once the order is shipped, you will receive an email containing tracking information, be sure to check junk/spam folders as well.
               </p>
             </div>
 
@@ -116,7 +120,7 @@ const ShippingModal = () => {
                 HOW MUCH IS SHIPPING COST?
               </h3>
               <p style={{ margin: 0 }}>
-                FLAT Shipping 298 PKR + FBR POS Fee 1 PKR will be charged on order within Pakistan.
+                Flat shipping of PKR 299 applies to orders within Pakistan. Shipping is free on orders of PKR 5,000 or more.
               </p>
             </div>
 

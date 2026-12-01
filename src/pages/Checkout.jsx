@@ -107,6 +107,7 @@ const Checkout = ({ cartItems, orders = [], onClearCart, onPlaceOrder, currentUs
   const [completed, setCompleted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmationEmail, setConfirmationEmail] = useState('');
+  const [placedOrderId, setPlacedOrderId] = useState(null);
   const [formData, setFormData] = useState({
     email: '',
     phone: '',
@@ -163,12 +164,14 @@ const Checkout = ({ cartItems, orders = [], onClearCart, onPlaceOrder, currentUs
   const shippingCost = subtotal >= 5000 ? 0 : 299;
   const prepaidDiscount = paymentMethod === 'easypaisa' ? 100 : 0;
 
+  // H5: promo values are capped here too (percent <= 100, fixed <= subtotal);
+  // the server endpoint enforces the same caps and single-use.
   let promoDiscountAmount = 0;
   if (appliedPromo) {
     if (appliedPromo.type === 'percent') {
-      promoDiscountAmount = Math.round(subtotal * (appliedPromo.value / 100));
+      promoDiscountAmount = Math.round(subtotal * (Math.min(Number(appliedPromo.value) || 0, 100) / 100));
     } else {
-      promoDiscountAmount = appliedPromo.value;
+      promoDiscountAmount = Math.min(Number(appliedPromo.value) || 0, subtotal);
     }
   }
 
@@ -299,8 +302,11 @@ const Checkout = ({ cartItems, orders = [], onClearCart, onPlaceOrder, currentUs
     }
 
     // 5. Pakistani Mobile Phone Check (03xxxxxxxxx or +923xxxxxxxxx)
+    // L2: digits only — '03abcdefgh' must not pass the length check.
     const cleanPhone = data.phone.replace(/[\s\-\(\)\+]/g, '');
-    if (!cleanPhone) {
+    if (cleanPhone && !/^\d+$/.test(cleanPhone)) {
+      errors.phone = "Please enter a valid Pakistani mobile number using digits only (e.g. 03001234567).";
+    } else if (!cleanPhone) {
       errors.phone = "Please enter your Pakistani mobile number.";
     } else if (cleanPhone.startsWith('92')) {
       if (cleanPhone.length !== 12 || !cleanPhone.startsWith('923')) {
@@ -372,8 +378,12 @@ const Checkout = ({ cartItems, orders = [], onClearCart, onPlaceOrder, currentUs
 
     setIsSubmitting(true);
     try {
-      const placedOrder = await onPlaceOrder(formData, paymentMethod, appliedPromo);
-      trackPurchase(placedOrder?.id || `BL-${Date.now()}`, cartItems, total);
+      // M12: one order ID per submit attempt, passed to the server as the
+      // idempotency key — a retry after a lost response cannot double-order.
+      const attemptOrderId = `BL-${Date.now().toString().slice(-8)}-${Math.floor(100 + Math.random() * 900)}`;
+      const placedOrder = await onPlaceOrder(formData, paymentMethod, appliedPromo, attemptOrderId);
+      trackPurchase(placedOrder?.id || attemptOrderId, cartItems, total);
+      setPlacedOrderId(placedOrder?.id || attemptOrderId);
       setConfirmationEmail(formData.email.trim());
       onClearCart();
       setCompleted(true);
@@ -412,9 +422,19 @@ const Checkout = ({ cartItems, orders = [], onClearCart, onPlaceOrder, currentUs
         }}>
           <CheckCircle size={56} style={{ color: '#16a34a', marginBottom: '1.5rem' }} />
           <h1 style={{ fontSize: '1.6rem', fontWeight: 700, letterSpacing: '0.02em', margin: '0 0 0.75rem', color: '#111' }}>Order Confirmed</h1>
-          <p style={{ color: '#6b7280', fontSize: '0.88rem', lineHeight: 1.6, marginBottom: '2.5rem' }}>
+          <p style={{ color: '#6b7280', fontSize: '0.88rem', lineHeight: 1.6, marginBottom: '0.75rem' }}>
             Thank you for shopping with Black Loom. We've received your order and sent the confirmation to {confirmationEmail || 'your email address'}.
           </p>
+          {placedOrderId && (
+            <p style={{ color: '#111', fontSize: '0.9rem', fontWeight: 600, marginBottom: '0.5rem' }}>
+              Order ID: {placedOrderId}
+            </p>
+          )}
+          {placedOrderId && (
+            <p style={{ fontSize: '0.85rem', marginBottom: '2.5rem' }}>
+              <Link to={`/track?id=${placedOrderId}`} style={{ color: '#2563eb' }}>Track your order</Link>
+            </p>
+          )}
           <button onClick={handleDone} style={{ background: '#000', color: '#fff', border: 'none', padding: '1rem 3rem', fontSize: '0.82rem', fontWeight: 600, borderRadius: '6px', cursor: 'pointer', fontFamily: 'var(--font-sans)' }}>
             Continue Shopping
           </button>
@@ -468,9 +488,7 @@ const Checkout = ({ cartItems, orders = [], onClearCart, onPlaceOrder, currentUs
               {/* Payment */}
               <div style={{ marginBottom: '2rem' }}>
                 <h2 style={{ fontSize: '1.05rem', fontWeight: 600, color: '#111', margin: '0 0 0.25rem' }}>Payment</h2>
-                <p style={{ fontSize: '0.78rem', color: '#6b7280', margin: '0 0 1rem' }}>All transactions are secure and encrypted.</p>
-
-                <p style={{ fontSize: '0.78rem', color: '#6b7280', margin: '0 0 1rem' }}>All transactions are secure and encrypted.</p>
+                <p style={{ fontSize: '0.78rem', color: '#6b7280', margin: '0 0 1rem' }}>Pay with Cash on Delivery, or prepaid Easypaisa. No card is charged on this site.</p>
 
                 <div style={{
                   border: '1px solid #d1d5db',
@@ -806,6 +824,7 @@ const Checkout = ({ cartItems, orders = [], onClearCart, onPlaceOrder, currentUs
                   <span>Shipping</span>
                   <span style={{ fontWeight: 600, color: shippingCost === 0 ? '#16a34a' : undefined }}>{shippingCost === 0 ? 'FREE' : formatCurrency(shippingCost)}</span>
                 </div>
+                <p style={{ fontSize: '0.72rem', color: '#6b7280', margin: 0 }}>Delivery in 5-7 working days. Shipping is PKR 299, free on orders of PKR 5,000 or more — free shipping is based on your subtotal before discounts.</p>
                 {prepaidDiscount > 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: '#16a34a', fontWeight: 600 }}>
                     <span>Prepaid Discount (Easypaisa)</span>

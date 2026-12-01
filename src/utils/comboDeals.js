@@ -7,7 +7,7 @@ export const isComboCap = product => product.category === 'Headwear' || /^black-
 export const comboOptions = product => (product.variants?.map(v => v.color) || product.colors || ['Default']).flatMap(color =>
   getProductSizes(product, color).filter(size => {
     const stock = getVariantStock(product, color, size);
-    return stock === null || stock > 0;
+    return stock !== null && stock > 0;
   }).map(size => ({ color, size })));
 export const getComboProducts = (products, launches = []) => {
   const available = product => {

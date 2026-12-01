@@ -7,7 +7,8 @@ import { trackViewContent } from '../utils/metaPixel';
 import { trackViewContent as ttqViewContent, trackAddToCart as ttqAddToCart } from '../utils/tiktokPixel';
 import { collection, getDocs, addDoc, Timestamp, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
-import { canPurchaseLaunch, findProductLaunch, formatLaunchDate, getLaunchStatus, getProductSizes, getVariantImages, getVariantStock, statusCopy } from '../utils/launchStatus';
+import { canPurchaseLaunch, findProductLaunch, formatLaunchDate, getLaunchStatus, getProductSizes, getVariantImages, getVariantStock, canPurchaseQuantity, statusCopy } from '../utils/launchStatus';
+import NotFound from './NotFound';
 
 const getColorHex = (colorName) => {
   const name = colorName.toLowerCase().trim();
@@ -68,6 +69,19 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
       setProduct(found);
       trackViewContent(found);
       ttqViewContent(found);
+      // M8: Product JSON-LD so product pages are crawlable/shareable.
+      const script = document.createElement('script');
+      script.type = 'application/ld+json';
+      script.setAttribute('data-product-ld', found.id);
+      script.text = JSON.stringify({
+        '@context': 'https://schema.org', '@type': 'Product',
+        name: found.title, description: found.description,
+        image: (found.images || []).map(img => `https://www.wearblackloom.com${img}`),
+        offers: { '@type': 'Offer', priceCurrency: 'PKR', price: found.salePrice || found.price, availability: 'https://schema.org/InStock', url: `https://www.wearblackloom.com/product/${found.id}` },
+      });
+      // Replace any previous product JSON-LD instead of stacking scripts.
+      document.querySelectorAll('script[data-product-ld]').forEach(el => el.remove());
+      document.head.appendChild(script);
       
       const searchParams = new URLSearchParams(location.search);
       const urlColor = searchParams.get('color');
@@ -204,7 +218,9 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
     onAddToCart(prod, 'M', defaultColor);
   };
 
+  // M4: an unknown product ID used to hang on "Loading product…" forever.
   if (!product) {
+    if (products.length > 0) return <NotFound />;
     return (
       <div className="container" style={{ padding: '6rem 0', textAlign: 'center' }}>
         <h3 style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: '0.9rem' }}>Loading product...</h3>
@@ -217,6 +233,11 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
   const handleAddToCart = () => {
     if (!selectedSize) {
       setSizeError(true);
+      return;
+    }
+    // M10: block the add when stock is unknown (null) or insufficient.
+    if (!canPurchaseQuantity(product, selectedColor, selectedSize, 1)) {
+      alert(selectedStock === null ? 'Stock for this size is not confirmed yet. Please try again later.' : `Only ${selectedStock} left for this option.`);
       return;
     }
     setSizeError(false);
@@ -360,8 +381,12 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
                     loading={idx === 0 ? "eager" : "lazy"}
                     {...(idx === 0 ? { fetchpriority: "high" } : {})}
                     decoding="async"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover', cursor: 'zoom-in' }} 
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', cursor: 'zoom-in' }}
                     onClick={() => setZoomedImageIndex(idx)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setZoomedImageIndex(idx); } }}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`View larger image ${idx + 1} of ${product.title}`}
                   />
                 </div>
               ))}
@@ -512,22 +537,30 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
                     const available = availableSizes.includes(size);
                     const stock = getVariantStock(product, selectedColor, size);
                     const isOutOfStock = stock === 0 || !available;
+                    // M10/H13: out-of-stock sizes are disabled (not clickable),
+                    // and size buttons are at least 44px tall with a border.
+                    const unknownStock = stock === null;
                     return (
                       <button
                         key={size}
+                        disabled={isOutOfStock || unknownStock}
+                        aria-disabled={isOutOfStock || unknownStock}
+                        title={isOutOfStock ? `${size} is out of stock` : unknownStock ? `${size} stock is not confirmed` : size}
                         onClick={() => {
                           setSelectedSize(size);
                           setSizeError(false);
                         }}
                         style={{
-                          background: 'none',
-                          border: 'none',
-                          color: selectedSize === size ? '#000' : (isOutOfStock ? '#ccc' : 'var(--text-secondary)'),
+                          background: selectedSize === size ? '#111' : 'none',
+                          border: '1px solid #d1d5db',
+                          color: selectedSize === size ? '#fff' : (isOutOfStock ? '#ccc' : 'var(--text-secondary)'),
                           fontWeight: selectedSize === size ? 800 : 500,
                           fontSize: '0.8rem',
-                          cursor: 'pointer',
+                          cursor: isOutOfStock ? 'not-allowed' : 'pointer',
                           textDecoration: isOutOfStock ? 'line-through' : 'none',
-                          padding: '4px 0px',
+                          padding: '4px 10px',
+                          minHeight: '44px',
+                          minWidth: '44px',
                           fontFamily: 'var(--font-sans)',
                           transition: 'all 0.2s',
                           position: 'relative'
@@ -898,10 +931,14 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
           display: 'flex',
           justifyContent: 'center',
           alignItems: 'center'
-        }} onClick={() => setZoomedImageIndex(null)}>
-          <button 
+        }} onClick={() => setZoomedImageIndex(null)}
+          role="dialog" aria-modal="true" aria-label="Product image viewer"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.key === 'Escape') setZoomedImageIndex(null); }}>
+          <button
+            aria-label="Close image viewer"
             onClick={() => setZoomedImageIndex(null)}
-            style={{ position: 'absolute', top: '1.5rem', right: '1.5rem', background: 'none', border: 'none', color: '#fff', cursor: 'pointer', zIndex: 10000 }}
+            style={{ position: 'absolute', top: '1.5rem', right: '1.5rem', background: 'none', border: 'none', color: '#fff', cursor: 'pointer', zIndex: 10000, minWidth: '44px', minHeight: '44px' }}
           >
             <X size={32} />
           </button>

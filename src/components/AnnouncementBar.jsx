@@ -3,7 +3,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
 const AnnouncementBar = ({ activeTheme }) => {
-  const defaultText = activeTheme?.tickerText || "🔥 BUY 3 SHIRTS & SAVE RS. 500 INSTANTLY! — Drop I is now live — Shop the collection. 100% Heavyweight Combed Cotton (240 GSM). Flat Shipping Rate: 299 PKR. Limited Drop — No Restocks";
+  const defaultText = activeTheme?.tickerText || "🔥 BUY 3 SHIRTS & SAVE RS. 370 INSTANTLY! — Drop I is now live — Shop the collection. 100% Heavyweight Combed Cotton (240 GSM). Flat Shipping Rate: 299 PKR. Limited Drop — No Restocks";
   const [announcementText, setAnnouncementText] = useState(defaultText);
 
   useEffect(() => {

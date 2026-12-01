@@ -387,7 +387,7 @@
   }
 
   .deals-minimal__content h2 {
-    font-size: clamp(3rem, 15vw, 4.2rem);
+    font-size: clamp(2rem, 8vw, 3rem);
   }
 
   .deals-minimal__price {

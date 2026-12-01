@@ -71,7 +71,7 @@ const DealManager = ({ deals = [], products = [], onSaveDeal, onDeleteDeal, onTo
               {shirts.map(product => {
                 const selected = draft.productIds.includes(product.id);
                 return <button type="button" key={product.id} className={selected ? 'is-selected' : ''} onClick={() => toggleProduct(product.id)}>
-                  <img src={product.images?.[0]} alt="" /><span>{product.title}</span><i>{selected ? 'Included' : 'Add'}</i>
+                  <img src={product.images?.[0]} alt={product.title} /><span>{product.title}</span><i>{selected ? 'Included' : 'Add'}</i>
                 </button>;
               })}
             </div>
@@ -88,6 +88,9 @@ const DealManager = ({ deals = [], products = [], onSaveDeal, onDeleteDeal, onTo
               <div className="deal-admin__details">
                 <div><span className="deal-admin__status">{deal.active === false ? 'HIDDEN' : 'LIVE'}</span>{deal.featured && <span className="deal-admin__featured">BEST VALUE</span>}</div>
                 <h4>{deal.title}</h4><p>{formatCurrency(Number(deal.price || 0))} · {deal.productIds?.length || 'All'} eligible shirts</p>
+                {deal.productIds?.length > 0 && deal.productIds.some(id => !products.some(p => p.id === id)) && (
+                  <p style={{ color: '#b45309', fontSize: '0.78rem', margin: '0.25rem 0 0' }}>Warning: {deal.productIds.filter(id => !products.some(p => p.id === id)).length} product ID(s) in this deal match no product in the catalogue and will be silently excluded.</p>
+                )}
                 <div className="deal-admin__actions">
                   <button onClick={() => startEdit(deal)}><Edit2 size={14} /> Edit</button>
                   <button onClick={() => onToggleDeal(deal.id)}>{deal.active === false ? <Eye size={14} /> : <EyeOff size={14} />}{deal.active === false ? 'Publish' : 'Hide'}</button>

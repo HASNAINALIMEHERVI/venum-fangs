@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { User, MapPin, Phone, Mail, Save, LogOut, ChevronRight, Package, FileText } from 'lucide-react';
-import { doc, getDoc, setDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, collection, getDocs, query, where } from "firebase/firestore";
 import { db } from "../firebase";
 import { formatCurrency } from '../utils/formatCurrency';
 
@@ -21,8 +21,28 @@ const Account = ({ currentUser, onLogout, onLoginClick, orders = [] }) => {
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('orders');
+  const [ownOrders, setOwnOrders] = useState([]);
 
-  const filteredOrders = orders
+  // H8: load this user's own orders from Firestore. The rules only allow a
+  // list for admins, so this query is best-effort — if it is denied, fall
+  // back to the orders already passed in from App state.
+  useEffect(() => {
+    if (!currentUser?.email) { setOwnOrders([]); return; }
+    let cancelled = false;
+    (async () => {
+      try {
+        const snap = await getDocs(query(collection(db, 'orders'), where('customer.email', '==', currentUser.email.toLowerCase())));
+        if (!cancelled) setOwnOrders(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      } catch (err) {
+        console.error('Could not load your orders:', err);
+        if (!cancelled) setOwnOrders([]);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [currentUser?.email]);
+
+  const allOrders = ownOrders.length ? ownOrders : orders;
+  const filteredOrders = allOrders
     .filter(o => o.customer?.email?.toLowerCase() === currentUser?.email?.toLowerCase())
     .sort((a, b) => {
       const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt);
