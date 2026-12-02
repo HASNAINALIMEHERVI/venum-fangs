@@ -194,3 +194,34 @@
 /* Theme the shared admin header/footer without restyling the dashboard. */
 .storefront.admin-site-chrome{display:contents;min-height:0}
 .admin-shell{display:flex;flex-direction:column;min-height:100vh}
+
+/* The Loom Archive campaign pairs warm ivory lettering with the studio portrait. */
+.storefront .landing-drop[aria-labelledby="loom-archive"] .landing-hero :is(h1, h2),
+.launch-hero:has(img[src*="/loom-archive/"]) h1 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(3.3rem, 6vw, 6.25rem);
+  line-height: .99;
+  letter-spacing: -.048em;
+  text-transform: none;
+}
+.storefront .landing-drop[aria-labelledby="loom-archive"] .landing-hero :is(h1, h2) {
+  color: #fff4df;
+  margin-bottom: .22em;
+}
+.storefront .landing-drop[aria-labelledby="loom-archive"] .landing-hero-copy .eyebrow {
+  letter-spacing: .19em;
+  font-size: .75rem;
+  text-transform: uppercase;
+  margin-bottom: .85rem;
+}
+.storefront .landing-drop[aria-labelledby="loom-archive"] .landing-hero::before {
+  background: linear-gradient(180deg, #20140766, transparent 22%, transparent 43%, #1b100bc9 100%);
+}
+.storefront .landing-drop[aria-labelledby="loom-archive"] .landing-hero-description {
+  max-width: 38ch;
+  margin: 0 auto 1.4rem;
+  line-height: 1.45;
+  text-wrap: balance;
+}
