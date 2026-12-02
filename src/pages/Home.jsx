@@ -50,6 +50,9 @@ export default function Home({ products = [], launches = [], deals = [], product
     if (launch) return [{ ...p, originalId: p.id, launchSlug: launch.slug }];
     return p.colors?.length ? p.colors.map(color => ({ ...p, originalId: p.id, id: `${p.id}-${color}`, initialColor: color })) : [{ ...p, originalId: p.id }];
   }), [products, launches]);
+  const graphicTees = catalogue.filter(product => [product.category, product.subCategory]
+    .some(value => ['t-shirts', 'graphic tees'].includes(value?.toLowerCase())));
+  const railProducts = [...hoodieRailProducts, ...new Map(graphicTees.map(product => [product.originalId, product])).values()];
   const availableCategories = ['T-Shirts', 'Hoodies', 'Sweatshirts', 'Headwear'].filter(name => catalogue.some(p => [p.category, p.subCategory].includes(name)));
   const headwearProducts = catalogue.filter(p => p.category === 'Headwear' || p.subCategory === 'Headwear');
   const newProducts = useMemo(() => {
@@ -86,15 +89,13 @@ export default function Home({ products = [], launches = [], deals = [], product
     <div className="collection-intro"><nav className="breadcrumb" aria-label="Breadcrumb"><Link to="/">Home</Link><span>/</span><span>{title}</span></nav><h1>{title}<sup>{visible.length}</sup></h1><p>{category === 'Headwear' ? 'Paisley fabric. Corduroy brims. Make it your own.' : 'Graphic statements and considered essentials. The Black Loom wardrobe.'}</p></div>
     <div className="collection-toolbar"><nav aria-label="Browse categories"><Link to="/?collection=all" aria-current={!category && !drop && !isNew ? 'page' : undefined}>View all</Link>{availableCategories.map(c => <Link key={c} to={`/?category=${encodeURIComponent(c)}`} aria-current={category === c ? 'page' : undefined}>{c}</Link>)}</nav><span className="result-count">{visible.length} pieces</span><button onClick={() => setFiltersOpen(!filtersOpen)} aria-expanded={filtersOpen}><SlidersHorizontal size={16} /> Filter & sort</button></div>
     {filtersOpen && <div className="collection-filters"><label>Sort by<select value={sort} onChange={e => setSort(e.target.value)}><option value="featured">Featured</option><option value="newest">Newest first</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option></select></label><fieldset><legend>Size</legend><div>{['all', 'S', 'M', 'L', 'XL', 'ONE SIZE'].map(s => <button className={s === size ? 'active' : ''} key={s} onClick={() => setSize(s)} aria-pressed={size === s}>{s === 'all' ? 'All sizes' : s}</button>)}</div></fieldset><label className="stock-filter"><input type="checkbox" checked={available} onChange={e => setAvailable(e.target.checked)} /> In stock only</label><button onClick={() => { setSize('all'); setAvailable(false); setSort('featured'); }}>Reset filters</button></div>}
-    {collection === 'all' && !category && !drop && !isNew && <HoodieRail products={hoodieRailProducts} />}
+    {collection === 'all' && !category && !drop && !isNew && <HoodieRail products={railProducts} />}
     <div className="collection-display"><div><button aria-label="Four-column grid" aria-pressed={density === 'four'} onClick={() => setDensity('four')}><Grid2X2 size={17} /></button><button aria-label="Two-column grid" aria-pressed={density === 'two'} onClick={() => setDensity('two')}><Columns2 size={17} /></button></div>{(size !== 'all' || available) && <button onClick={() => { setSize('all'); setAvailable(false); }}>Clear filters <X size={13} /></button>}</div>
     {productsLoading && !catalogue.length ? <div className="editorial-product-grid"><ProductSkeleton count={4} /></div> : visible.length ? <div className={`editorial-product-grid ${density === 'two' ? 'grid-two' : ''}`}>{visible.map((p,i) => <ProductCard key={p.id} product={p} onQuickAdd={onQuickAdd} isAboveTheFold={i < 4} />)}</div> : <section className="collection-empty"><Bell size={25} strokeWidth={1.2} /><h2>{size !== 'all' || available ? 'No pieces match your filters.' : 'Something new is on the way.'}</h2><p>{size !== 'all' || available ? 'Try a different size or clear your filters.' : 'Leave your email to hear when this collection arrives.'}</p>{size !== 'all' || available ? <button className="editorial-button" onClick={() => { setSize('all'); setAvailable(false); }}>Clear filters</button> : notification === 'done' ? <p role="status">You're on the list.</p> : <form onSubmit={join}><label className="sr-only" htmlFor="collection-email">Email address</label><input id="collection-email" type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Email address" /><button disabled={notification === 'saving'}>{notification === 'saving' ? 'Joining...' : 'Notify me'}</button>{notification === 'error' && <p role="alert">Could not save. Please try again.</p>}</form>}</section>}
   </div>;
 
   if (!params.get('view')) {
     const featuredDesigns = items => [...new Map(items.map(item => [item.originalId, item])).values()].slice(0, 4);
-    const graphicTees = catalogue.filter(product => [product.category, product.subCategory]
-      .some(value => ['t-shirts', 'graphic tees'].includes(value?.toLowerCase())));
     const brimdanas = catalogue.filter(product => shadebound
       ? product.launchSlug === shadebound.slug
       : /brimdana/i.test(product.title || ''));
@@ -166,7 +167,7 @@ export default function Home({ products = [], launches = [], deals = [], product
                 {featured.map(product => <ProductCard key={product.id} product={product} />)}
                 {productsLoading && featured.length < 4 && <ProductSkeleton count={4 - featured.length} />}
               </div>
-              {id === hoodieLaunch?.slug && <HoodieRail products={hoodieRailProducts} />}
+              {id === hoodieLaunch?.slug && <HoodieRail products={railProducts} />}
             </section>
           );
         })}
