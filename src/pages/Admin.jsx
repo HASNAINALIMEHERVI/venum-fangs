@@ -103,6 +103,7 @@ const Admin = ({
     salePrice: '',
     description: '',
     fit: '',
+    sizeGuide: '',
     sizes: ['S', 'M', 'L', 'XL'],
     images: ['', '', '', ''],
     imageColors: ['', '', '', ''],
@@ -487,6 +488,7 @@ const Admin = ({
         salePrice: '',
         description: '',
         fit: '',
+        sizeGuide: '',
         sizes: ['S', 'M', 'L', 'XL'],
         images: ['', '', '', ''],
         imageColors: ['', '', '', ''],
@@ -525,6 +527,7 @@ const Admin = ({
       salePrice: product.salePrice ? product.salePrice.toString() : '',
       description: product.description,
       fit: product.fit || '',
+      sizeGuide: product.sizeGuide || '',
       sizes: product.sizes || ['S', 'M', 'L', 'XL'],
       images: imageList,
       imageColors: imageColorList,
@@ -1145,6 +1148,18 @@ const Admin = ({
                     </select>
                   </div>
 
+                  <label htmlFor="product-size-guide">
+                    Size guide (inches)
+                    <textarea id="product-size-guide" name="sizeGuide" rows={4}
+                      value={formData.sizeGuide || ''}
+                      onChange={event => {
+                        const sizeGuide = event.target.value;
+                        setFormData(current => ({ ...current, sizeGuide }));
+                      }}
+                      placeholder="Enter garment measurements, one size per line."
+                    />
+                  </label>
+
                   <label htmlFor="product-fit">
                     Fit
                     <select id="product-fit" value={formData.fit || ''} onChange={event => {
@@ -1355,6 +1370,7 @@ const Admin = ({
                           salePrice: '',
                           description: '',
                           fit: '',
+                          sizeGuide: '',
                           sizes: ['S', 'M', 'L', 'XL'],
                           images: ['', '', '', '']
                         });

@@ -498,13 +498,7 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
                   <span style={{ fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.05em', color: sizeError ? '#dc2626' : 'var(--text-primary)', textTransform: 'uppercase' }}>
                     SELECT SIZE
                   </span>
-                  <a 
-                    href="#sizing-fit" 
-                    onClick={() => setActiveAccordion(1)} 
-                    style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', textDecoration: 'underline', fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase' }}
-                  >
-                    SIZE GUIDE
-                  </a>
+
                 </div>
 
                 {/* Size Swatches */}
@@ -680,49 +674,9 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
                 {activeAccordion === 1 && (
                   <div style={{ padding: '1.25rem 0', color: 'var(--text-secondary)', fontSize: '0.85rem', animation: 'fadeIn 0.25s ease' }}>
                     {product.fit && <p style={{ marginBottom: '1rem', lineHeight: 1.6 }}>Fit: {product.fit}</p>}
-                    <div style={{ overflowX: 'auto' }}>
-                      <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'center', fontSize: '0.8rem', border: '1px solid var(--border-color)' }}>
-                        <thead>
-                          <tr style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)', fontWeight: 600 }}>
-                            <th style={{ padding: '10px', border: '1px solid var(--border-color)' }}>Size</th>
-                            <th style={{ padding: '10px', border: '1px solid var(--border-color)' }}>Chest (in)</th>
-                            <th style={{ padding: '10px', border: '1px solid var(--border-color)' }}>Length (in)</th>
-                            <th style={{ padding: '10px', border: '1px solid var(--border-color)' }}>Shoulder (in)</th>
-                            <th style={{ padding: '10px', border: '1px solid var(--border-color)' }}>Sleeve (in)</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <tr>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)', fontWeight: 600 }}>S</td>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)' }}>21.0</td>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)' }}>27.0</td>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)' }}>23.5</td>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)' }}>8.0</td>
-                          </tr>
-                          <tr style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)', fontWeight: 600 }}>M</td>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)' }}>22.0</td>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)' }}>28.0</td>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)' }}>24.5</td>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)' }}>9.0</td>
-                          </tr>
-                          <tr>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)', fontWeight: 600 }}>L</td>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)' }}>23.0</td>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)' }}>29.0</td>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)' }}>25.5</td>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)' }}>9.5</td>
-                          </tr>
-                          <tr style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)', fontWeight: 600 }}>XL</td>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)' }}>24.0</td>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)' }}>30.0</td>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)' }}>26.5</td>
-                            <td style={{ padding: '10px', border: '1px solid var(--border-color)' }}>10.0</td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
+                    <p style={{ whiteSpace: 'pre-wrap' }}>
+                      {product.sizeGuide?.trim() || 'Measurements are unavailable for this product.'}
+                    </p>
                   </div>
                 )}
 
