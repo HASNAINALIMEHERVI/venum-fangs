@@ -102,6 +102,7 @@ const Admin = ({
     price: '',
     salePrice: '',
     description: '',
+    fit: '',
     sizes: ['S', 'M', 'L', 'XL'],
     images: ['', '', '', ''],
     imageColors: ['', '', '', ''],
@@ -485,6 +486,7 @@ const Admin = ({
         price: '',
         salePrice: '',
         description: '',
+        fit: '',
         sizes: ['S', 'M', 'L', 'XL'],
         images: ['', '', '', ''],
         imageColors: ['', '', '', ''],
@@ -522,6 +524,7 @@ const Admin = ({
       price: product.price.toString(),
       salePrice: product.salePrice ? product.salePrice.toString() : '',
       description: product.description,
+      fit: product.fit || '',
       sizes: product.sizes || ['S', 'M', 'L', 'XL'],
       images: imageList,
       imageColors: imageColorList,
@@ -1142,6 +1145,19 @@ const Admin = ({
                     </select>
                   </div>
 
+                  <label htmlFor="product-fit">
+                    Fit
+                    <select id="product-fit" value={formData.fit || ''} onChange={event => {
+                      const fit = event.target.value;
+                      setFormData(current => ({ ...current, fit }));
+                    }}>
+                      <option value="">No fit selected</option>
+                      {['Regular', 'Oversized', 'Baggy', 'Relaxed', 'Boxy', 'Slim', 'Fitted', 'Athletic', 'Loose', 'Cropped', 'Longline'].map(fit =>
+                        <option key={fit} value={fit}>{fit}</option>
+                      )}
+                    </select>
+                  </label>
+
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', paddingTop: '1.8rem' }}>
                     <input 
                       type="checkbox" 
@@ -1338,6 +1354,7 @@ const Admin = ({
                           price: '',
                           salePrice: '',
                           description: '',
+                          fit: '',
                           sizes: ['S', 'M', 'L', 'XL'],
                           images: ['', '', '', '']
                         });

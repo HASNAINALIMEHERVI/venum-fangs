@@ -417,7 +417,7 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
                 }}>
                   {product.title}
                 </h1>
-                <span style={{ 
+                {product.fit && <span style={{
                   fontSize: '0.72rem', 
                   color: 'var(--text-muted)', 
                   letterSpacing: '0.08em', 
@@ -425,8 +425,8 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
                   fontWeight: 600,
                   display: 'block'
                 }}>
-                  {product.category === 'T-Shirts' || product.category === 'Hoodies' ? 'OVERSIZED FIT' : 'REGULAR FIT'}
-                </span>
+                  Fit: {product.fit}
+                </span>}
               </div>
 
               {/* Price & Discount Row */}
@@ -679,9 +679,7 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
                 {/* Tab Content — Size & Fit */}
                 {activeAccordion === 1 && (
                   <div style={{ padding: '1.25rem 0', color: 'var(--text-secondary)', fontSize: '0.85rem', animation: 'fadeIn 0.25s ease' }}>
-                    <p style={{ marginBottom: '1rem', lineHeight: 1.6 }}>
-                      This apparel features our signature street fit. We recommend buying your true size for the perfect look, or sizing down for a regular fit.
-                    </p>
+                    {product.fit && <p style={{ marginBottom: '1rem', lineHeight: 1.6 }}>Fit: {product.fit}</p>}
                     <div style={{ overflowX: 'auto' }}>
                       <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'center', fontSize: '0.8rem', border: '1px solid var(--border-color)' }}>
                         <thead>
