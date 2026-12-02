@@ -1,5 +1,39 @@
 {
   "rewrites": [
-    { "source": "/(.*)", "destination": "/" }
-  ]
+    {
+      "source": "/(.*)",
+      "destination": "/"
+    }
+  ],
+  "images": {
+    "sizes": [
+      384,
+      640,
+      960,
+      1440
+    ],
+    "qualities": [
+      75
+    ],
+    "formats": [
+      "image/webp"
+    ],
+    "localPatterns": [
+      {
+        "pathname": "/images/**"
+      }
+    ],
+    "remotePatterns": [
+      {
+        "protocol": "https",
+        "hostname": "i.ibb.co",
+        "pathname": "/**"
+      },
+      {
+        "protocol": "https",
+        "hostname": "firebasestorage.googleapis.com",
+        "pathname": "/v0/b/black-loom.firebasestorage.app/**"
+      }
+    ]
+  }
 }

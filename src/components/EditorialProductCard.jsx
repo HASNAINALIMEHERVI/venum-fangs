@@ -1,3 +1,4 @@
+import CatalogueImage from '../components/CatalogueImage';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, ArrowUpRight } from 'lucide-react';
@@ -10,12 +11,12 @@ export default function ProductCard({ product, onQuickAdd, isAboveTheFold = fals
   const [color, setColor] = useState(product.initialColor || displayColors[0] || '');
   const images = getVariantImages(product, color).filter(Boolean);
   const id = product.originalId || product.id;
-  const href = product.launchSlug ? `/drop/${product.launchSlug}?design=${encodeURIComponent(id)}&color=${encodeURIComponent(color || 'Camel')}` : `/product/${id}${color ? `?color=${encodeURIComponent(color)}` : ''}`;
+  const href = `/product/${encodeURIComponent(id)}${color ? `?color=${encodeURIComponent(color)}` : ''}`;
   const sale = Number(product.salePrice) > 0 && Number(product.salePrice) < Number(product.price);
   return <article className="product-card" data-product-id={id}>
     <Link className="product-card-media" to={href} aria-label={`View ${product.title}`}>
-      {images[0] ? <img src={images[0]} alt={`${product.title}${color ? ` in ${color}` : ''}`} width="600" height="750" loading={isAboveTheFold ? 'eager' : 'lazy'} fetchPriority={isAboveTheFold ? 'high' : undefined} className="product-card-primary" /> : <span className="product-image-placeholder">BLACK LOOM</span>}
-      {images[1] && <img className="product-card-alternate" src={images[1]} alt={`${product.title}, alternate view`} width="600" height="750" loading="lazy" />}
+      {images[0] ? <CatalogueImage src={images[0]} alt={`${product.title}${color ? ` in ${color}` : ''}`} width="600" height="750" loading={isAboveTheFold ? 'eager' : 'lazy'} fetchPriority={isAboveTheFold ? 'high' : undefined} className="product-card-primary" /> : <span className="product-image-placeholder">BLACK LOOM</span>}
+      {images[1] && <CatalogueImage className="product-card-alternate" src={images[1]} alt={`${product.title}, alternate view`} width="600" height="750" loading="lazy" />}
       {sale && <span className="product-card-label">Sale</span>}
     </Link>
     {!product.launchSlug && (onQuickAdd ? <button className="product-card-add" aria-label={`Choose options for ${product.title}`} onClick={() => onQuickAdd?.({ ...product, initialColor: color })}><Plus size={17} /></button> : <Link to={href} className="product-card-add" aria-label={`Choose options for ${product.title}`}><Plus size={17} /></Link>)}

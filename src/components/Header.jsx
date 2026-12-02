@@ -34,10 +34,7 @@ export default function Header({ cartCount = 0, onCartClick, products = [], curr
     const timer = setTimeout(() => trackSearch(query.trim()), 500);
     return () => clearTimeout(timer);
   }, [query]);
-  const productLink = p => {
-    const launch = published.find(l => l.productIds?.includes(p.id));
-    return launch ? `/drop/${launch.slug}?design=${encodeURIComponent(p.id)}` : `/product/${p.id}`;
-  };
+  const productLink = product => '/product/' + encodeURIComponent(product.id);
   return <>
     <header className={`editorial-header ${immersive && !scrolled && !panel ? 'over-campaign' : ''}`}>
       <div className="header-primary">

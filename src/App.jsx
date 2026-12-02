@@ -2,12 +2,10 @@ import { lazy, Suspense, useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { formatCurrency } from './utils/formatCurrency';
 import { PRESET_THEMES, resolveStorefrontTheme } from './utils/themePresets';
-import AnnouncementBar from './components/AnnouncementBar';
 import SpiderOverlay from './components/SpiderOverlay';
 import Header from './components/Header';
 import LegacyHeader from './components/LegacyHeader';
 import LegacyFooter from './components/LegacyFooter';
-import LegacyAnnouncementBar from './components/LegacyAnnouncementBar';
 import LegacyHome from './pages/LegacyHome';
 import LegacyLaunchPage from './pages/LegacyLaunchPage';
 import LegacyProductDetail from './pages/LegacyProductDetail';
@@ -201,6 +199,17 @@ const DEFAULT_PRODUCTS = [
 const DEFAULT_ORDERS = [];
 
 const Admin = lazy(() => import('./pages/Admin'));
+
+function DropRoute({ Page, ...props }) {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  const design = params.get('design');
+  if (design) {
+    params.delete('design');
+    return <Navigate replace to={{ pathname: '/product/' + encodeURIComponent(design), search: params.toString() }} />;
+  }
+  return <Page {...props} />;
+}
 
 function LegacyTrackingRedirect() {
   const { search } = useLocation();
@@ -1075,7 +1084,6 @@ function App() {
   const ThemeHome = editorial ? Home : LegacyHome;
   const ThemeLaunchPage = editorial ? LaunchPage : LegacyLaunchPage;
   const ThemeProductDetail = editorial ? ProductDetail : LegacyProductDetail;
-  const ThemeAnnouncementBar = editorial ? AnnouncementBar : LegacyAnnouncementBar;
 
   return (
     <Router>
@@ -1097,8 +1105,6 @@ function App() {
         )}
 
         <StorefrontChrome editorial={editorial}>
-        {/* Banner ticker top */}
-        <ThemeAnnouncementBar activeTheme={presentationTheme} />
 
         {/* Brand header */}
         <ThemeHeader 
@@ -1121,7 +1127,7 @@ function App() {
               element={<ThemeHome products={previewProducts} launches={previewLaunches} deals={deals} productsLoading={productsLoading} onQuickAdd={handleQuickAdd} onAddDeal={handleAddDealToCart} activeTheme={presentationTheme} />}
             />
 
-            <Route path="/drop/:slug" element={<ThemeLaunchPage launches={previewLaunches} products={previewProducts} onAddToCart={handleAddToCart} />} />
+            <Route path="/drop/:slug" element={<DropRoute Page={ThemeLaunchPage} launches={previewLaunches} products={previewProducts} onAddToCart={handleAddToCart} />} />
             
             <Route 
               path="/product/:id" 

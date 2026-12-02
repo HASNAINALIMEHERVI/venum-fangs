@@ -1,3 +1,4 @@
+import CatalogueImage from '../components/CatalogueImage';
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ShoppingBag, ChevronDown, Check, ArrowLeft, CreditCard, RefreshCw, Truck, X, ChevronLeft, ChevronRight, Star } from 'lucide-react';
@@ -76,15 +77,15 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
         const exactColor = found.colors.find(c => c.toLowerCase() === urlColor.toLowerCase());
         setSelectedColor(exactColor);
         const sizes = getProductSizes(found, exactColor);
-        if (sizes.length === 1) setSelectedSize(sizes[0]);
+        setSelectedSize(sizes.length === 1 ? sizes[0] : null);
       } else if (found.colors && found.colors.length > 0) {
         setSelectedColor(found.colors[0]);
         const sizes = getProductSizes(found, found.colors[0]);
-        if (sizes.length === 1) setSelectedSize(sizes[0]);
+        setSelectedSize(sizes.length === 1 ? sizes[0] : null);
       } else {
         setSelectedColor('Default');
         const sizes = getProductSizes(found, 'Default');
-        if (sizes.length === 1) setSelectedSize(sizes[0]);
+        setSelectedSize(sizes.length === 1 ? sizes[0] : null);
       }
 
     }
@@ -215,7 +216,7 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
   const hasSale = product.salePrice && Number(product.salePrice) < Number(product.price);
 
   const handleAddToCart = () => {
-    if (!selectedSize) {
+    if (!availableSizes.includes(selectedSize) || selectedStock === 0) {
       setSizeError(true);
       return;
     }
@@ -233,7 +234,7 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
   const handleColorChange = (color) => {
     setSelectedColor(color);
     const sizes = getProductSizes(product, color);
-    if (sizes.length === 1) setSelectedSize(sizes[0]);
+    setSelectedSize(sizes.length === 1 ? sizes[0] : null);
   };
 
   const handleSubmitReview = async (e) => {
@@ -352,13 +353,13 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
                     overflow: 'hidden'
                   }}
                 >
-                  <img 
+                  <CatalogueImage sizes="(max-width: 760px) 100vw, (max-width: 1050px) 55vw, 32vw"
                     src={img} 
                     alt={`${product.title} view ${idx + 1}`} 
                     width="896"
                     height="1194"
                     loading={idx === 0 ? "eager" : "lazy"}
-                    {...(idx === 0 ? { fetchpriority: "high" } : {})}
+                    {...(idx === 0 ? { fetchPriority: "high" } : {})}
                     decoding="async"
                     style={{ width: '100%', height: '100%', objectFit: 'cover', cursor: 'zoom-in' }} 
                     onClick={() => setZoomedImageIndex(idx)}

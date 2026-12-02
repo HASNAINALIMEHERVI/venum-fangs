@@ -1,3 +1,4 @@
+import CatalogueImage from '../components/CatalogueImage';
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingBag } from 'lucide-react';
@@ -72,12 +73,12 @@ const ProductCard = ({ product, onQuickAdd, isAboveTheFold = false, activeTheme 
   const handleCardClick = () => {
     const targetId = product.originalId || product.id;
     const colorParam = activeColor ? `?color=${encodeURIComponent(activeColor)}` : '';
-    navigate(product.launchSlug ? `/drop/${product.launchSlug}?design=${targetId}&color=${encodeURIComponent(activeColor)}#shop-drop` : `/product/${targetId}${colorParam}`);
+    navigate(`/product/${encodeURIComponent(targetId)}${colorParam}`);
   };
 
   return (
     <Link 
-      to={product.launchSlug ? `/drop/${product.launchSlug}?design=${product.originalId || product.id}&color=${encodeURIComponent(activeColor)}#shop-drop` : `/product/${product.originalId || product.id}${activeColor ? `?color=${encodeURIComponent(activeColor)}` : ''}`}
+      to={`/product/${encodeURIComponent(product.originalId || product.id)}${activeColor ? `?color=${encodeURIComponent(activeColor)}` : ''}`}
       className="fade-in"
       style={{
         display: 'flex',
@@ -126,7 +127,7 @@ const ProductCard = ({ product, onQuickAdd, isAboveTheFold = false, activeTheme 
 
         {/* Primary Image */}
         {primaryImg && (
-          <img 
+          <CatalogueImage
             src={primaryImg} 
             alt={product.title}
             loading={isAboveTheFold ? "eager" : "lazy"}
@@ -150,7 +151,7 @@ const ProductCard = ({ product, onQuickAdd, isAboveTheFold = false, activeTheme 
         
         {/* Secondary Image */}
         {secondaryImg && (
-          <img 
+          <CatalogueImage
             src={secondaryImg} 
             alt={`${product.title} alternate`}
             loading="lazy"
