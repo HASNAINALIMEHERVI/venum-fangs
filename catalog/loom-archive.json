@@ -34,8 +34,16 @@
       ],
       "category": "Hoodies",
       "description": "A gold spinning wheel and poetry patches cover the back. A small burgundy chest patch picks up the colour of the verse. 465 GSM heavyweight fleece. 80% cotton and 20% polyester. Wash inside out on a cold, gentle cycle with mild detergent. Dry flat in the shade. Avoid bleach, tumble drying and ironing directly over decoration.",
-      "sizes": [],
-      "stock": {},
+      "sizes": [
+        "S",
+        "M",
+        "L"
+      ],
+      "stock": {
+        "S": 5,
+        "M": 5,
+        "L": 5
+      },
       "draft": true,
       "showInNewIn": true
     },
@@ -54,8 +62,16 @@
       ],
       "category": "Hoodies",
       "description": "Cream embroidery traces the outline of Syria and Arabic lettering across the back of deep navy fleece. 465 GSM heavyweight fleece. 80% cotton and 20% polyester. Wash inside out on a cold, gentle cycle with mild detergent. Dry flat in the shade. Avoid bleach, tumble drying and ironing directly over decoration.",
-      "sizes": [],
-      "stock": {},
+      "sizes": [
+        "S",
+        "M",
+        "L"
+      ],
+      "stock": {
+        "S": 5,
+        "M": 5,
+        "L": 5
+      },
       "draft": true,
       "showInNewIn": true
     },
@@ -76,8 +92,16 @@
       ],
       "category": "Hoodies",
       "description": "Tonal drawcords, a kangaroo pocket and ribbed edges keep the black pullover simple. 465 GSM heavyweight fleece. 80% cotton and 20% polyester. Wash inside out on a cold, gentle cycle with mild detergent. Dry flat in the shade. Avoid bleach, tumble drying and ironing directly over decoration.",
-      "sizes": [],
-      "stock": {},
+      "sizes": [
+        "S",
+        "M",
+        "L"
+      ],
+      "stock": {
+        "S": 5,
+        "M": 5,
+        "L": 5
+      },
       "draft": true,
       "showInNewIn": true
     },
@@ -98,8 +122,16 @@
       ],
       "category": "Hoodies",
       "description": "Deep navy fleece with a clean back, drawcord hood and roomy kangaroo pocket. 465 GSM heavyweight fleece. 80% cotton and 20% polyester. Wash inside out on a cold, gentle cycle with mild detergent. Dry flat in the shade. Avoid bleach, tumble drying and ironing directly over decoration.",
-      "sizes": [],
-      "stock": {},
+      "sizes": [
+        "S",
+        "M",
+        "L"
+      ],
+      "stock": {
+        "S": 5,
+        "M": 5,
+        "L": 5
+      },
       "draft": true,
       "showInNewIn": true
     }
