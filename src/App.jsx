@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useState, useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { formatCurrency } from './utils/formatCurrency';
 import { PRESET_THEMES, resolveStorefrontTheme } from './utils/themePresets';
 import AnnouncementBar from './components/AnnouncementBar';
@@ -20,7 +20,6 @@ import Home from './pages/Home';
 import ProductDetail from './pages/ProductDetail';
 import LaunchPage from './pages/LaunchPage';
 import { nameBrimdana } from './data/brimdanaNames';
-import Admin from './pages/Admin';
 import Checkout from './pages/Checkout';
 import TrackOrder from './pages/TrackOrder';
 import Account from './pages/Account';
@@ -39,7 +38,7 @@ import { trackAddToCart, trackAddToCartItems, trackPageView } from './utils/meta
 
 // Firebase imports
 import { onAuthStateChanged, signOut } from "firebase/auth";
-import { doc, getDoc, setDoc, collection, getDocs, deleteDoc, addDoc, runTransaction } from "firebase/firestore";
+import { doc, getDoc, getDocFromServer, setDoc, collection, getDocs, deleteDoc } from "firebase/firestore";
 import { auth, db } from "./firebase";
 import { getVariantImages } from './utils/launchStatus';
 import { DEMO_LAUNCH, DEMO_PRODUCTS } from './data/demoLaunch';
@@ -199,28 +198,14 @@ const DEFAULT_PRODUCTS = [
   }
 ];
 
-// Mock default order list
-const DEFAULT_ORDERS = [
-  {
-    id: "VF-9831",
-    date: "2026-06-18T18:24:00.000Z",
-    customer: {
-      firstName: "Zayn",
-      lastName: "Malik",
-      email: "zayn@streetwear.pk",
-      phone: "+92 321 4567890",
-      address: "Phase 6, DHA",
-      city: "Lahore",
-      postalCode: "54000"
-    },
-    items: [
-      { id: "loom-oversized-tee", title: "LOOM OVERSIZED TEE", selectedSize: "XL", qty: 1, price: 3980, salePrice: 2790, images: ["/images/viper_front.png"] }
-    ],
-    total: 2790,
-    paymentMethod: "cod",
-    status: "PENDING"
-  }
-];
+const DEFAULT_ORDERS = [];
+
+const Admin = lazy(() => import('./pages/Admin'));
+
+function LegacyTrackingRedirect() {
+  const { search } = useLocation();
+  return <Navigate replace to={`/track${search}`} />;
+}
 
 function App() {
   const [products, setProducts] = useState(() => {
@@ -239,8 +224,16 @@ function App() {
       return true;
     }
   });
-  const [cartItems, setCartItems] = useState([]);
+  const [cartItems, setCartItems] = useState(() => {
+    try {
+      const cart = JSON.parse(localStorage.getItem('black_loom_cart') || '[]');
+      return Array.isArray(cart) ? cart : [];
+    } catch {
+      return [];
+    }
+  });
   const [orders, setOrders] = useState([]);
+  const [adminUid, setAdminUid] = useState(null);
   const [cartNotes, setCartNotes] = useState('');
   const [cartOpen, setCartOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
@@ -400,30 +393,6 @@ function App() {
       }
     };
 
-    const loadOrders = async () => {
-      try {
-        const ordersSnap = await getDocs(collection(db, "orders"));
-        const firestoreOrders = [];
-        if (!ordersSnap.empty) {
-          ordersSnap.forEach(docSnap => {
-            firestoreOrders.push({ id: docSnap.id, ...docSnap.data() });
-          });
-          // Sort by date descending
-          firestoreOrders.sort((a, b) => new Date(b.date) - new Date(a.date));
-        }
-        setOrders(firestoreOrders);
-        localStorage.setItem('black_loom_orders', JSON.stringify(firestoreOrders));
-      } catch (err) {
-        console.error("Error loading orders from Firestore:", err);
-        const storedOrders = localStorage.getItem('black_loom_orders');
-        if (storedOrders) {
-          setOrders(JSON.parse(storedOrders));
-        } else {
-          setOrders([]);
-        }
-      }
-    };
-
     const loadPromoCodes = async () => {
       try {
         const promoSnap = await getDocs(collection(db, "promocodes"));
@@ -516,7 +485,6 @@ function App() {
     };
 
     loadProducts();
-    loadOrders();
     loadPromoCodes();
     loadDeals();
     loadCategories();
@@ -630,6 +598,32 @@ function App() {
     }
   };
 
+  useEffect(() => {
+    localStorage.removeItem('black_loom_orders');
+    let active = true;
+    const unsubscribe = onAuthStateChanged(auth, async user => {
+      setAdminUid(null);
+      setOrders([]);
+      if (!user) return;
+      try {
+        const membership = await getDocFromServer(doc(db, 'admins', user.uid));
+        if (!active || auth.currentUser?.uid !== user.uid || !membership.exists()) return;
+        setAdminUid(user.uid);
+        const snapshot = await getDocs(collection(db, 'orders'));
+        if (active && auth.currentUser?.uid === user.uid) {
+          setOrders(snapshot.docs.map(order => ({ ...order.data(), id: order.id }))
+            .sort((a, b) => new Date(b.date) - new Date(a.date)));
+        }
+      } catch (error) {
+        console.error('Could not load admin access or orders:', error);
+      }
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
   // Listen to Firebase Auth state change and sync cloud cart
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -703,7 +697,6 @@ function App() {
 
   const saveOrdersToStorage = (updatedOrders) => {
     setOrders(updatedOrders);
-    localStorage.setItem('black_loom_orders', JSON.stringify(updatedOrders));
   };
 
   // Cart operations
@@ -850,40 +843,6 @@ function App() {
     .catch(err => console.error('Failed to send email notification:', err));
   };
 
-  // Customer receipt via a Vercel server function, keeping the Resend key private.
-  const sendCustomerOrderConfirmation = async (order) => {
-    const payload = {
-      orderId: order.id,
-      date: order.date,
-      customer: order.customer,
-      items: order.items.map(item => ({
-        title: item.title,
-        size: item.selectedSize,
-        color: item.selectedColor,
-        quantity: item.qty,
-        unitPrice: item.salePrice || item.price,
-        orderType: item.orderType || 'STANDARD',
-        launchName: item.launchName || '',
-        expectedDispatchAt: item.expectedDispatchAt || null
-      })),
-      subtotal: order.subtotal,
-      shippingCost: order.shippingCost,
-      discountApplied: order.discountApplied,
-      total: order.total,
-      paymentMethod: order.paymentMethod
-    };
-
-    const response = await fetch('/api/send-order-confirmation', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-
-    if (!response.ok) {
-      throw new Error(`Confirmation email request failed (${response.status})`);
-    }
-  };
-
   const sendWhatsAppNotification = (order) => {
     const adminPhone = localStorage.getItem('admin_whatsapp_phone');
     const apiKey = localStorage.getItem('admin_whatsapp_apikey');
@@ -909,91 +868,30 @@ function App() {
   };
 
   // Order Operations
-  const handlePlaceOrder = async (customerDetails, paymentMethod, appliedPromo = null) => {
-    const subtotal = cartItems.reduce((acc, item) => acc + (item.salePrice || item.price) * item.qty, 0);
-    const orderId = `BL-${Date.now().toString().slice(-8)}-${Math.floor(100 + Math.random() * 900)}`;
-    const prepaidDiscount = paymentMethod === 'easypaisa' ? 100 : 0;
-    
-    let promoDiscountAmount = 0;
-    if (appliedPromo) {
-      if (appliedPromo.type === 'percent') {
-        promoDiscountAmount = Math.round(subtotal * (appliedPromo.value / 100));
-      } else {
-        promoDiscountAmount = appliedPromo.value;
-      }
+  const handlePlaceOrder = async (customerDetails, paymentMethod, appliedPromo, requestKey, expectedTotal) => {
+    const response = await fetch('/api/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customer: customerDetails, paymentMethod, requestKey, expectedTotal,
+        promoCode: appliedPromo?.code, notes: cartNotes,
+        items: cartItems.map(item => ({
+          id: item.originalId || item.id, qty: item.qty, selectedColor: item.selectedColor,
+          selectedSize: item.selectedSize, bundleKey: item.bundleKey, dealId: item.dealId,
+        })),
+      }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.order) {
+      throw new Error(result.error || 'Checkout is temporarily unavailable. Please try again.');
     }
-
-    // Free shipping for orders Rs. 5,000+
-    const shippingCost = subtotal >= 5000 ? 0 : 299;
-    const finalTotal = Math.max(0, subtotal + shippingCost - prepaidDiscount - promoDiscountAmount);
-
-    const newOrder = {
-      id: orderId,
-      date: new Date().toISOString(),
-      customer: customerDetails,
-      items: [...cartItems],
-      total: finalTotal,
-      subtotal: subtotal,
-      shippingCost: shippingCost,
-      discountApplied: prepaidDiscount + promoDiscountAmount,
-      appliedPromoCode: appliedPromo ? appliedPromo.code : null,
-      paymentMethod: paymentMethod,
-      notes: cartNotes,
-      status: 'PENDING'
-    };
-
-    // Check current inventory before saving the order. Product stock changes require an admin
-    // and will be handled separately; shoppers must not need product write permission.
-    try {
-      await runTransaction(db, async transaction => {
-        const productReads = [];
-        const uniqueIds = [...new Set(cartItems.map(item => item.id))];
-        for (const productId of uniqueIds) {
-          const productRef = doc(db, 'products', productId);
-          productReads.push({ productId, productRef, snapshot: await transaction.get(productRef) });
-        }
-        for (const { productId, productRef, snapshot } of productReads) {
-          if (!snapshot.exists()) throw new Error(`Product ${productId} is no longer available.`);
-          const stored = snapshot.data();
-          let variants = stored.variants ? [...stored.variants] : null;
-          let legacyStock = stored.stock ? { ...stored.stock } : null;
-          for (const item of cartItems.filter(entry => entry.id === productId)) {
-            if (variants?.length) {
-              const index = variants.findIndex(variant => variant.color?.toLowerCase() === item.selectedColor?.toLowerCase());
-              if (index < 0) throw new Error(`${item.selectedColor} is no longer available for ${item.title}.`);
-              const variant = { ...variants[index] };
-              const current = typeof variant.stock === 'number' ? variant.stock : Number(variant.stock?.[item.selectedSize] ?? 0);
-              if (current < item.qty) throw new Error(`Only ${current} ${item.selectedColor} ${item.title} remaining.`);
-              variant.stock = typeof variant.stock === 'number' ? current - item.qty : { ...variant.stock, [item.selectedSize]: current - item.qty };
-              if (item.orderType === 'PREORDER') variant.preordersSold = Number(variant.preordersSold || 0) + item.qty;
-              variants[index] = variant;
-            } else if (legacyStock && Object.prototype.hasOwnProperty.call(legacyStock, item.selectedSize)) {
-              const current = Number(legacyStock[item.selectedSize] || 0);
-              if (current < item.qty) throw new Error(`Only ${current} ${item.title} remaining in ${item.selectedSize}.`);
-              legacyStock[item.selectedSize] = current - item.qty;
-            }
-          }
-        }
-        transaction.set(doc(db, 'orders', orderId), newOrder);
-      });
-    } catch (err) {
-      console.error("Error saving order to Firestore:", err);
-      throw new Error("Could not save order details online. Please contact support.", { cause: err });
+    const order = result.order;
+    setOrders(previous => [order, ...previous.filter(entry => entry.id !== order.id)]);
+    if (response.status === 201) {
+      sendOrderEmailNotification(order);
+      sendWhatsAppNotification(order);
     }
-
-    const updatedOrders = [newOrder, ...orders];
-    saveOrdersToStorage(updatedOrders);
-    sendOrderEmailNotification(newOrder);
-    sendWhatsAppNotification(newOrder);
-
-    try {
-      await sendCustomerOrderConfirmation(newOrder);
-    } catch (err) {
-      // The order is stored, so an email outage must never lose the sale.
-      console.error("Customer confirmation email failed:", err);
-    }
-
-    return newOrder;
+    return order;
   };
 
   // Admin inventory operations
@@ -1233,34 +1131,36 @@ function App() {
             <Route 
               path="/admin" 
               element={
-                <Admin 
-                  products={products.map(nameBrimdana)}
-                  orders={orders}
-                  currentUser={currentUser}
-                  promoCodes={promoCodes}
-                  deals={deals}
-                  categories={categories}
-                  activeTheme={activeTheme}
-                  launches={launches}
-                  onSaveLaunch={handleSaveLaunch}
-                  onDeleteLaunch={handleDeleteLaunch}
-                  onImportDropProducts={handleImportDropProducts}
-                  onSaveDropProduct={(product) => handleUpdateProduct(product, true)}
-                  onSaveTheme={handleSaveTheme}
-                  onAddProduct={handleAddProduct} 
-                  onDeleteProduct={handleDeleteProduct} 
-                  onUpdateProduct={handleUpdateProduct} 
-                  onUpdateOrderStatus={handleUpdateOrderStatus}
-                  onDeleteOrder={handleDeleteOrder}
-                  onAddPromoCode={handleAddPromoCode}
-                  onDeletePromoCode={handleDeletePromoCode}
-                  onTogglePromoCode={handleTogglePromoCode}
-                  onSaveDeal={handleSaveDeal}
-                  onDeleteDeal={handleDeleteDeal}
-                  onToggleDeal={handleToggleDeal}
-                  onSaveCategory={handleSaveCategory}
-                  onDeleteCategory={handleDeleteCategory}
-                />
+                <Suspense fallback={<p role="status">Loading store admin…</p>}>
+                  <Admin
+                    products={products.map(nameBrimdana)}
+                    orders={orders}
+                    isAuthenticated={Boolean(adminUid && adminUid === currentUser?.uid)}
+                    promoCodes={promoCodes}
+                    deals={deals}
+                    categories={categories}
+                    activeTheme={activeTheme}
+                    launches={launches}
+                    onSaveLaunch={handleSaveLaunch}
+                    onDeleteLaunch={handleDeleteLaunch}
+                    onImportDropProducts={handleImportDropProducts}
+                    onSaveDropProduct={(product) => handleUpdateProduct(product, true)}
+                    onSaveTheme={handleSaveTheme}
+                    onAddProduct={handleAddProduct}
+                    onDeleteProduct={handleDeleteProduct}
+                    onUpdateProduct={handleUpdateProduct}
+                    onUpdateOrderStatus={handleUpdateOrderStatus}
+                    onDeleteOrder={handleDeleteOrder}
+                    onAddPromoCode={handleAddPromoCode}
+                    onDeletePromoCode={handleDeletePromoCode}
+                    onTogglePromoCode={handleTogglePromoCode}
+                    onSaveDeal={handleSaveDeal}
+                    onDeleteDeal={handleDeleteDeal}
+                    onToggleDeal={handleToggleDeal}
+                    onSaveCategory={handleSaveCategory}
+                    onDeleteCategory={handleDeleteCategory}
+                  />
+                </Suspense>
               } 
             />
 
@@ -1281,9 +1181,10 @@ function App() {
               } 
             />
 
+            <Route path="/track-order" element={<LegacyTrackingRedirect />} />
             <Route 
               path="/track" 
-              element={<TrackOrder orders={orders} />} 
+              element={<TrackOrder />}
             />
 
             <Route 

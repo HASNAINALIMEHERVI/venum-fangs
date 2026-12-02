@@ -1,4 +1,5 @@
 /* global process */
+import { authorizeAdmin } from '../server/firebaseAdminAccess.js';
 const BASE_URLS = {
   production: 'https://merchantapi.leopardscourier.com/api',
   staging: 'https://merchantapistaging.leopardscourier.com/api'
@@ -15,6 +16,14 @@ export default async function handler(request, response) {
   response.setHeader('Cache-Control', 'no-store');
   if (request.method !== 'GET' && request.method !== 'POST') {
     return response.status(405).json({ error: 'Method not allowed' });
+  }
+
+  try {
+    if (!await authorizeAdmin(request)) {
+      return response.status(401).json({ error: 'Authorized owner login required' });
+    }
+  } catch {
+    return response.status(503).json({ error: 'Admin authorization is temporarily unavailable' });
   }
 
   const apiKey = process.env.LEOPARDS_API_KEY;
@@ -54,7 +63,7 @@ export default async function handler(request, response) {
       return response.status(502).json({ error: data.error || `Leopards request failed (${upstream.status}).` });
     }
     return response.status(200).json(data);
-  } catch (error) {
-    return response.status(502).json({ error: `Leopards connection failed: ${error.message}` });
+  } catch {
+    return response.status(502).json({ error: 'Leopards connection failed' });
   }
 }

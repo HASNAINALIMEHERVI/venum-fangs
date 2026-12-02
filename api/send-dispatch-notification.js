@@ -1,10 +1,10 @@
+import process from 'node:process';
+import { authorizeAdmin, getFirestoreDocument } from '../server/firebaseAdminAccess.js';
+
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT_MAX = 20;
 const rateBuckets = globalThis.__blackLoomDispatchRateBuckets || new Map();
 globalThis.__blackLoomDispatchRateBuckets = rateBuckets;
-
-const FIREBASE_WEB_API_KEY = 'AIzaSyAFaHu6r78VaTdc3AZc7H7DfmEEr-dnuko';
-const DEFAULT_ADMIN_EMAILS = ['zain8pie@gmail.com', 'abdullah8pie@gmail.com', 'muhammadhadi2704@gmail.com', 'hasnainalimehervi@gmail.com'];
 
 const cleanText = (value, maxLength = 200) => String(value ?? '').trim().slice(0, maxLength);
 
@@ -42,33 +42,6 @@ const isRateLimited = (req) => {
   return bucket.count > RATE_LIMIT_MAX;
 };
 
-const getAdminEmails = () => {
-  const configured = cleanText(process.env.ADMIN_EMAILS, 1000)
-    .split(',')
-    .map((email) => email.trim().toLowerCase())
-    .filter(Boolean);
-  return configured.length ? configured : DEFAULT_ADMIN_EMAILS;
-};
-
-const verifyAdmin = async (req) => {
-  const authorization = cleanText(req.headers?.authorization, 5000);
-  if (!authorization.startsWith('Bearer ')) return false;
-
-  const idToken = authorization.slice(7).trim();
-  if (!idToken) return false;
-
-  const response = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_WEB_API_KEY}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ idToken }),
-  });
-  if (!response.ok) return false;
-
-  const result = await response.json();
-  const email = cleanText(result.users?.[0]?.email, 254).toLowerCase();
-  return Boolean(email && getAdminEmails().includes(email));
-};
-
 const normalizeDispatch = (body) => {
   const source = body && typeof body === 'object' ? body : {};
   const customerSource = source.customer && typeof source.customer === 'object' ? source.customer : {};
@@ -93,7 +66,7 @@ const renderEmail = (dispatch) => {
   const courierName = escapeHtml(dispatch.courierName);
   const trackingNum = escapeHtml(dispatch.trackingNum);
   const firstName = escapeHtml(dispatch.customer.firstName || 'Customer');
-  const trackUrl = `https://www.wearblackloom.com/track-order?id=${encodeURIComponent(dispatch.orderId)}`;
+  const trackUrl = `https://www.wearblackloom.com/track?id=${encodeURIComponent(dispatch.orderId)}`;
 
   return `<!doctype html>
   <html lang="en">
@@ -127,7 +100,7 @@ const renderEmail = (dispatch) => {
   </html>`;
 };
 
-const renderText = (dispatch) => `BLACK LOOM\n\nHi ${dispatch.customer.firstName || 'Customer'},\n\nYour parcel for order ${dispatch.orderId} has been dispatched through ${dispatch.courierName}.\n\nTracking ID: ${dispatch.trackingNum}\nTrack your parcel: https://www.wearblackloom.com/track-order?id=${encodeURIComponent(dispatch.orderId)}\n\nTracking information may take a few hours to become active.\nNeed help? Reply to this email or contact support@wearblackloom.com.`;
+const renderText = (dispatch) => `BLACK LOOM\n\nHi ${dispatch.customer.firstName || 'Customer'},\n\nYour parcel for order ${dispatch.orderId} has been dispatched through ${dispatch.courierName}.\n\nTracking ID: ${dispatch.trackingNum}\nTrack your parcel: https://www.wearblackloom.com/track?id=${encodeURIComponent(dispatch.orderId)}\n\nTracking information may take a few hours to become active.\nNeed help? Reply to this email or contact support@wearblackloom.com.`;
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -142,9 +115,18 @@ export default async function handler(req, res) {
   if (JSON.stringify(req.body || {}).length > 10_000) return res.status(413).json({ error: 'Request is too large' });
 
   try {
-    if (!await verifyAdmin(req)) return res.status(401).json({ error: 'Authorized owner login required' });
+    const token = await authorizeAdmin(req);
+    if (!token) return res.status(401).json({ error: 'Authorized owner login required' });
+    const orderId = cleanText(req.body?.orderId, 40);
+    const order = orderId && await getFirestoreDocument(`orders/${encodeURIComponent(orderId)}`, token);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
 
-    const dispatch = normalizeDispatch(req.body);
+    const customer = order.fields?.customer?.mapValue?.fields;
+    const dispatch = normalizeDispatch({
+      ...req.body,
+      orderId,
+      customer: { email: customer?.email?.stringValue, firstName: customer?.firstName?.stringValue },
+    });
     if (!dispatch) return res.status(400).json({ error: 'Valid order, customer, courier and tracking details are required' });
 
     const response = await fetch('https://api.resend.com/emails', {

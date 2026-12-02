@@ -35,20 +35,33 @@ const LaunchPage = ({ launches = [], products = [], onAddToCart }) => {
   const isProductPage = Boolean(searchParams.get('design'));
   const clock = useSyncExternalStore(subscribeClock, readClock, readServerClock) * 1000;
   const launch = launches.find(item => item.slug === slug);
+  useEffect(() => {
+    if (launch && window.location.hash) {
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+    }
+  }, [launch]);
+  const isShadebound = slug === 'shadebound';
   const launchProducts = useMemo(() => (launch?.productIds || []).map(id => products.find(p => p.id === id)).filter(Boolean), [launch, products]);
   const [selectedId, setSelectedId] = useState(searchParams.get('design') || '');
-  const [selectedColor, setSelectedColor] = useState(searchParams.get('color') === 'Black' ? 'Black' : 'Camel');
+  const [requestedColor, setRequestedColor] = useState(searchParams.get('color') || '');
   const [selectedView, setSelectedView] = useState(0);
-  const [selectedSize, setSelectedSize] = useState('ONE SIZE');
+  const [selectedSize, setSelectedSize] = useState('');
   const [email, setEmail] = useState('');
   const [waitlistState, setWaitlistState] = useState('idle');
   const [notice, setNotice] = useState('');
   useEffect(() => {
     setSelectedId(searchParams.get('design') || '');
-    setSelectedColor(searchParams.get('color') === 'Black' ? 'Black' : 'Camel');
+    setRequestedColor(searchParams.get('color') || '');
+    setSelectedSize('');
     setSelectedView(0);
   }, [searchParams]);
   const product = launchProducts.find(item => item.id === selectedId) || launchProducts[0];
+  const colors = [...new Set([...(product?.variants || []).map(variant => variant.color), ...(product?.colors || [])])].filter(Boolean);
+  const selectedColor = colors.find(color => color.toLowerCase() === requestedColor.toLowerCase()) || colors[0] || '';
+  const desktopBanner = launch?.desktopBanner && (!isShadebound || !launch.desktopBanner.includes('brimdana-drop-v2'))
+    ? launch.desktopBanner : isShadebound ? '/images/campaign/shadebound-landscape.webp' : null;
+  const mobileBanner = launch?.mobileBanner && (!isShadebound || !launch.mobileBanner.includes('brimdana-drop-v2'))
+    ? launch.mobileBanner : isShadebound ? '/images/campaign/shadebound-mobile.webp' : null;
   const status = getLaunchStatus(launch, clock);
   const purchasable = status === 'PREORDER_LIVE' || status === 'LIVE';
   const images = getVariantImages(product, selectedColor);
@@ -112,14 +125,17 @@ const LaunchPage = ({ launches = [], products = [], onAddToCart }) => {
         {(status === 'LIVE' ? launch.endsAt : launch.liveAt) && <div className="launch-status-line"><Clock3 size={16} /><span>{status === 'LIVE' ? 'Drop closes' : 'General release'} · {formatLaunchDate(status === 'LIVE' ? launch.endsAt : launch.liveAt, launch.timezone)} · PKT</span></div>}
         <a className="launch-explore" href="#collection-pieces">Explore the collection ↓</a>
       </div>
-      <div className="launch-hero-image">
-        <picture><source media="(max-width: 700px)" srcSet={launch.mobileBanner && !launch.mobileBanner.includes('brimdana-drop-v2') ? launch.mobileBanner : '/images/campaign/shadebound-landscape.webp'} /><img src={launch.desktopBanner && !launch.desktopBanner.includes('brimdana-drop-v2') ? launch.desktopBanner : '/images/campaign/shadebound-landscape.webp'} alt={`${launch.name} — Black Loom campaign`} fetchPriority="high" /></picture>
-      </div>
+      {(desktopBanner || mobileBanner) && <div className="launch-hero-image" id="campaign-artwork">
+        <picture>
+          {mobileBanner && <source media="(max-width: 760px)" srcSet={mobileBanner} />}
+          <img src={desktopBanner || mobileBanner} alt={`${launch.name} — Black Loom campaign`} fetchPriority="high" />
+        </picture>
+      </div>}
     </section>}
 
     {!isProductPage && <section id="collection-pieces" className="launch-collection-products">
-      <div className="launch-collection-intro"><span className="eyebrow">{statusCopy[status]} · {launchProducts.length} designs</span><h2>The Shadebound collection</h2><p>Choose your paisley. Find your brim. Wear it your way.</p></div>
-      <div className="collection-display"><span className="eyebrow">All designs</span><span className="eyebrow">Camel / Black</span></div>
+      <div className="launch-collection-intro"><span className="eyebrow">{statusCopy[status]} · {launchProducts.length} designs</span><h2>{isShadebound ? 'The Shadebound collection' : launch.name}</h2>{isShadebound && <p>Choose your paisley. Find your brim. Wear it your way.</p>}</div>
+      <div className="collection-display"><span className="eyebrow">All designs</span>{isShadebound && <span className="eyebrow">Camel / Black</span>}</div>
       <div className="editorial-product-grid">{launchProducts.map((item, index) => <ProductCard key={item.id} product={{ ...item, launchSlug: launch.slug }} isAboveTheFold={index < 4} />)}</div>
     </section>}
     {!isProductPage && slug === 'shadebound' && <section className="shadebound-editorial" aria-label="Shadebound campaign">
@@ -135,20 +151,22 @@ const LaunchPage = ({ launches = [], products = [], onAddToCart }) => {
         <div className="launch-thumbnails">{images.map((src, index) => <button key={src} aria-label={`View ${index + 1} of ${product?.title} in ${selectedColor}`} aria-pressed={selectedView === index} onClick={() => setSelectedView(index)}><img src={src} alt="" loading="lazy" /></button>)}</div>
       </div>
       <div className="launch-details">
-      <div className="launch-product-copy"><p className="launch-kicker">{launch.heroTitle || launch.name}</p><h1>{product?.title || 'Brimdana'}</h1>{product && <strong>{formatCurrency(product.salePrice || product.price)}</strong>}<p>Paisley bandana with a corduroy brim and adjustable tie.</p></div>
+      <div className="launch-product-copy"><p className="launch-kicker">{launch.heroTitle || launch.name}</p><h1>{product?.title || launch.name}</h1>{product && <strong>{formatCurrency(product.salePrice || product.price)}</strong>}{isShadebound && <p>Paisley bandana with a corduroy brim and adjustable tie.</p>}</div>
       <div className="launch-selector">
         <span className="launch-step">Design</span>
-        <div className="design-list">{launchProducts.map((item) => <button className={product?.id === item.id ? 'active' : ''} key={item.id} onClick={() => { setSelectedId(item.id); setSelectedView(0); }}><img src={getVariantImages(item, selectedColor)[0]} alt="" /><span>{item.title.replace(' Brimdana', '')}</span></button>)}</div>
+        <div className="design-list">{launchProducts.map((item) => <button className={product?.id === item.id ? 'active' : ''} key={item.id} onClick={() => { setSelectedId(item.id); setSelectedView(0); setSelectedSize(''); }}><img src={getVariantImages(item, selectedColor)[0]} alt="" /><span>{item.title.replace(' Brimdana', '')}</span></button>)}</div>
       </div>
       <div className="launch-config">
-        <span className="launch-step">Brim colour</span>
-        <div className="brim-options">{(product?.colors || ['Camel', 'Black']).map(color => <button key={color} className={selectedColor === color ? 'active' : ''} onClick={() => { setSelectedColor(color); setSelectedView(0); trackLaunchEvent('select_brim_color', { launch_id: launch.id, product_id: product?.id, color }); }}><i style={{ background: color.toLowerCase() === 'camel' ? '#906b35' : '#111' }} />{color}{selectedColor === color && <Check size={14} />}</button>)}</div>
-        {sizes.length > 1 && <div className="size-options">{sizes.map(size => <button key={size} className={selectedSize === size ? 'active' : ''} onClick={() => setSelectedSize(size)}>{size}</button>)}</div>}
-        <p className="product-fit">One size · Adjustable tie · Wear as a visor or full bandana</p>
+        {colors.length > 0 && <span className="launch-step">{isShadebound ? 'Brim colour' : 'Colour'}</span>}
+        <div className="brim-options">{colors.map(color => <button key={color} className={selectedColor === color ? 'active' : ''} onClick={() => { setRequestedColor(color); setSelectedView(0); setSelectedSize(''); trackLaunchEvent(isShadebound ? 'select_brim_color' : 'select_product_color', { launch_id: launch.id, product_id: product?.id, color }); }}>{isShadebound && <i style={{ background: color.toLowerCase() === 'camel' ? '#906b35' : '#111' }} />}{color}{selectedColor === color && <Check size={14} />}</button>)}</div>
+        {sizes.length > 1 && <div className="size-options">{sizes.map(size => <button key={size} className={effectiveSize === size ? 'active' : ''} aria-pressed={effectiveSize === size} onClick={() => setSelectedSize(size)}>{size}</button>)}</div>}
+        {isShadebound && <p className="product-fit">One size · Adjustable tie · Wear as a visor or full bandana</p>}
         {launch.expectedDispatchAt && <div className="dispatch-note"><PackageCheck size={19} /><div><strong>{status === 'PREORDER_LIVE' ? 'This is a pre-order' : 'Dispatch estimate'}</strong><span>Expected dispatch: {formatLaunchDate(launch.expectedDispatchAt, launch.timezone)}</span></div></div>}
         <button className="launch-cta" disabled={!purchasable || !product || soldOut} onClick={add}><ShoppingBag size={18} />{soldOut ? 'SOLD OUT' : status === 'PREORDER_LIVE' ? 'PRE-BOOK NOW' : status === 'LIVE' ? 'ADD TO BAG' : 'NOT YET AVAILABLE'}</button>
         {status === 'PREORDER_LIVE' && <p className="booking-help">Prebooking is open. Add your selection to the bag and complete checkout to place your pre-order. General release: {formatLaunchDate(launch.liveAt, launch.timezone)} PKT.</p>}
-        <details className="product-info"><summary>Product details</summary><p>A paisley bandana attached to a corduroy brim. Fold the fabric into an open visor, or unfold it over the crown for full coverage. Tie at the back to adjust the fit. Available with a Camel or Black brim.</p></details>
+        {(isShadebound || product?.description) && <details className="product-info"><summary>Product details</summary>
+          <p>{isShadebound ? 'A paisley bandana attached to a corduroy brim. Tie at the back to adjust the fit.' : product.description}</p>
+        </details>}
         {notice && <p className="launch-notice">{notice}</p>}
       </div>
       </div>

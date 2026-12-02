@@ -106,7 +106,8 @@ const Checkout = ({ cartItems, orders = [], onClearCart, onPlaceOrder, currentUs
   const checkoutTrackedRef = useRef(false);
   const [completed, setCompleted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [confirmationEmail, setConfirmationEmail] = useState('');
+  const [confirmation, setConfirmation] = useState(null);
+  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID().replaceAll('-', ''));
   const [formData, setFormData] = useState({
     email: '',
     phone: '',
@@ -372,9 +373,10 @@ const Checkout = ({ cartItems, orders = [], onClearCart, onPlaceOrder, currentUs
 
     setIsSubmitting(true);
     try {
-      const placedOrder = await onPlaceOrder(formData, paymentMethod, appliedPromo);
-      trackPurchase(placedOrder?.id || `BL-${Date.now()}`, cartItems, total);
-      setConfirmationEmail(formData.email.trim());
+      const placedOrder = await onPlaceOrder(formData, paymentMethod, appliedPromo, requestKey, total);
+      trackPurchase(placedOrder.id, placedOrder.items, placedOrder.total);
+      setConfirmation(placedOrder);
+      setRequestKey(crypto.randomUUID().replaceAll('-', ''));
       onClearCart();
       setCompleted(true);
     } catch (err) {
@@ -413,8 +415,10 @@ const Checkout = ({ cartItems, orders = [], onClearCart, onPlaceOrder, currentUs
           <CheckCircle size={56} style={{ color: '#16a34a', marginBottom: '1.5rem' }} />
           <h1 style={{ fontSize: '1.6rem', fontWeight: 700, letterSpacing: '0.02em', margin: '0 0 0.75rem', color: '#111' }}>Order Confirmed</h1>
           <p style={{ color: '#6b7280', fontSize: '0.88rem', lineHeight: 1.6, marginBottom: '2.5rem' }}>
-            Thank you for shopping with Black Loom. We've received your order and sent the confirmation to {confirmationEmail || 'your email address'}.
+            Thank you for shopping with Black Loom. Your order reference is <strong style={{ overflowWrap: 'anywhere' }}>{confirmation?.id}</strong>.
           </p>
+          {confirmation?.paymentStatus === 'PENDING_VERIFICATION' && <p>Your Easypaisa payment is awaiting verification.</p>}
+          <p><Link to={`/track?id=${encodeURIComponent(confirmation.id)}`}>Track your order</Link></p>
           <button onClick={handleDone} style={{ background: '#000', color: '#fff', border: 'none', padding: '1rem 3rem', fontSize: '0.82rem', fontWeight: 600, borderRadius: '6px', cursor: 'pointer', fontFamily: 'var(--font-sans)' }}>
             Continue Shopping
           </button>

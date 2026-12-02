@@ -1,9 +1,5 @@
+import process from 'node:process';
 const MAX_ITEMS = 20;
-const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
-const RATE_LIMIT_MAX = 5;
-const rateBuckets = globalThis.__blackLoomEmailRateBuckets || new Map();
-globalThis.__blackLoomEmailRateBuckets = rateBuckets;
-
 const escapeHtml = (value = '') => String(value)
   .replaceAll('&', '&amp;')
   .replaceAll('<', '&lt;')
@@ -70,33 +66,6 @@ const normalizeOrder = (body) => {
   return order;
 };
 
-const isAllowedOrigin = (req) => {
-  const origin = cleanText(req.headers?.origin, 300);
-  if (!origin) return process.env.NODE_ENV !== 'production';
-
-  const allowed = new Set([
-    'https://wearblackloom.com',
-    'https://www.wearblackloom.com',
-    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '',
-  ]);
-  return allowed.has(origin) || (process.env.NODE_ENV !== 'production' && /^http:\/\/localhost:\d+$/.test(origin));
-};
-
-const isRateLimited = (req) => {
-  const forwarded = cleanText(req.headers?.['x-forwarded-for'], 200);
-  const ip = forwarded.split(',')[0].trim() || cleanText(req.socket?.remoteAddress, 100) || 'unknown';
-  const now = Date.now();
-  const bucket = rateBuckets.get(ip);
-
-  if (!bucket || now - bucket.startedAt >= RATE_LIMIT_WINDOW_MS) {
-    rateBuckets.set(ip, { count: 1, startedAt: now });
-    return false;
-  }
-
-  bucket.count += 1;
-  return bucket.count > RATE_LIMIT_MAX;
-};
-
 const paymentLabel = (method) => {
   if (method === 'cod') return 'Cash on Delivery';
   if (method === 'easypaisa') return 'Easypaisa (Prepaid)';
@@ -135,7 +104,7 @@ const renderEmail = (order) => {
   }).join('');
 
   const addressParts = [safe.address, safe.city, safe.province, safe.postalCode, safe.country].filter(Boolean);
-  const trackUrl = `https://www.wearblackloom.com/track-order?id=${encodeURIComponent(order.orderId)}`;
+  const trackUrl = `https://www.wearblackloom.com/track?id=${encodeURIComponent(order.orderId)}`;
 
   return `<!doctype html>
   <html lang="en">
@@ -193,32 +162,23 @@ const renderText = (order) => {
   const address = [order.customer.address, order.customer.city, order.customer.province, order.customer.postalCode, order.customer.country]
     .filter(Boolean).join(', ');
 
-  return `BLACK LOOM\n\nThank you, ${order.customer.firstName || 'Customer'}.\nYour order ${order.orderId} has been received.\n\n${items}\n\nSubtotal: ${formatMoney(order.subtotal)}\nShipping: ${order.shippingCost === 0 ? 'Free' : formatMoney(order.shippingCost)}${order.discountApplied > 0 ? `\nDiscount: -${formatMoney(order.discountApplied)}` : ''}\nTotal: ${formatMoney(order.total)}\nPayment: ${paymentLabel(order.paymentMethod)}\n\nDelivery address: ${address}\nTrack order: https://www.wearblackloom.com/track-order?id=${encodeURIComponent(order.orderId)}\n\nNeed help? Reply to this email or contact support@wearblackloom.com.`;
+  return `BLACK LOOM\n\nThank you, ${order.customer.firstName || 'Customer'}.\nYour order ${order.orderId} has been received.\n\n${items}\n\nSubtotal: ${formatMoney(order.subtotal)}\nShipping: ${order.shippingCost === 0 ? 'Free' : formatMoney(order.shippingCost)}${order.discountApplied > 0 ? `\nDiscount: -${formatMoney(order.discountApplied)}` : ''}\nTotal: ${formatMoney(order.total)}\nPayment: ${paymentLabel(order.paymentMethod)}\n\nDelivery address: ${address}\nTrack order: https://www.wearblackloom.com/track?id=${encodeURIComponent(order.orderId)}\n\nNeed help? Reply to this email or contact support@wearblackloom.com.`;
 };
 
-export default async function handler(req, res) {
-  res.setHeader('Cache-Control', 'no-store');
-
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
-  if (!isAllowedOrigin(req)) {
-    return res.status(403).json({ error: 'Origin not allowed' });
-  }
-  if (isRateLimited(req)) {
-    return res.status(429).json({ error: 'Too many confirmation requests' });
-  }
-  if (!process.env.RESEND_API_KEY) {
-    console.error('RESEND_API_KEY is not configured.');
-    return res.status(503).json({ error: 'Email service is not configured' });
-  }
-  if (JSON.stringify(req.body || {}).length > 50_000) {
-    return res.status(413).json({ error: 'Request is too large' });
-  }
-
-  const order = normalizeOrder(req.body);
-  if (!order) return res.status(400).json({ error: 'Invalid order data' });
+export async function sendOrderConfirmation(stored) {
+  if (!process.env.RESEND_API_KEY) throw new Error('Email provider is not configured');
+  const order = normalizeOrder({
+    ...stored,
+    orderId: stored.id,
+    items: stored.items.map(item => ({
+      ...item,
+      size: item.selectedSize,
+      color: item.selectedColor,
+      quantity: item.qty,
+      unitPrice: item.price,
+    })),
+  });
+  if (!order) throw new Error('Invalid stored receipt');
 
   try {
     const response = await fetch('https://api.resend.com/emails', {
@@ -238,15 +198,9 @@ export default async function handler(req, res) {
       }),
     });
 
-    if (!response.ok) {
-      const details = await response.text();
-      console.error('Resend rejected an order confirmation:', response.status, details);
-      return res.status(502).json({ error: 'Email provider rejected the message' });
-    }
-    const result = await response.json();
-    return res.status(200).json({ sent: true, id: result.id });
+    if (!response.ok) throw new Error(`Email provider rejected the receipt (${response.status})`);
+    return await response.json();
   } catch (error) {
-    console.error('Order confirmation email failed:', error);
-    return res.status(502).json({ error: 'Unable to send confirmation email' });
+    throw new Error('Unable to send confirmation email', { cause: error });
   }
 }

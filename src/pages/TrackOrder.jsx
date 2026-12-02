@@ -1,23 +1,40 @@
 import React, { useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
+import { auth } from '../firebase';
 import { Search, Package, Calendar, Truck, CheckCircle2, Circle, ArrowLeft } from 'lucide-react';
 
-const TrackOrder = ({ orders = [] }) => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const orderIdParam = searchParams.get('id') || '';
-  const [searchVal, setSearchVal] = useState(orderIdParam);
-  
-  // Find matching order in database
-  const queryId = orderIdParam.trim().toUpperCase();
-  const matchedOrder = orders.find(o => 
-    o.id.toUpperCase() === queryId || 
-    o.id.replace('VF-', '').toUpperCase() === queryId
-  );
+const TrackOrder = () => {
+  const [searchParams] = useSearchParams();
+  const [searchVal, setSearchVal] = useState(searchParams.get('id') || '');
+  const [email, setEmail] = useState('');
+  const [matchedOrder, setMatchedOrder] = useState(null);
+  const [trackingError, setTrackingError] = useState('');
+  const [searching, setSearching] = useState(false);
+  const orderIdParam = matchedOrder?.id || (trackingError ? searchVal : '');
 
-  const handleSearch = (e) => {
-    e.preventDefault();
-    if (searchVal.trim()) {
-      setSearchParams({ id: searchVal.trim().toUpperCase() });
+  const handleSearch = async event => {
+    event.preventDefault();
+    if (searching) return;
+    setSearching(true);
+    setTrackingError('');
+    setMatchedOrder(null);
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const response = await fetch('/api/track-order', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { Authorization: `Bearer ${token}` }),
+        },
+        body: JSON.stringify({ id: searchVal, email }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      setMatchedOrder(result.order);
+    } catch (error) {
+      setTrackingError(error.message || 'Tracking is temporarily unavailable.');
+    } finally {
+      setSearching(false);
     }
   };
 
@@ -113,19 +130,22 @@ const TrackOrder = ({ orders = [] }) => {
           lineHeight: 1.5,
           marginBottom: '2.5rem'
         }}>
-          Enter your Order ID (sent to your confirmation email/SMS) to track your delivery status in real time.
+          Enter the order reference and the email address used at checkout. For older orders, sign in with the verified email address used at checkout.
         </p>
 
         {/* Search Bar */}
         <form onSubmit={handleSearch} style={{
-          display: 'flex',
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr) auto',
           border: '1px solid var(--text-primary)',
           marginBottom: '3rem',
           background: 'var(--bg-primary)'
         }}>
           <input 
             type="text" 
-            placeholder="ENTER ORDER ID (E.G. BL-9831)"
+            placeholder="Order reference"
+            aria-label="Order reference"
+            required
             value={searchVal}
             onChange={(e) => setSearchVal(e.target.value)}
             style={{
@@ -140,7 +160,9 @@ const TrackOrder = ({ orders = [] }) => {
               color: 'var(--text-primary)'
             }}
           />
-          <button 
+          <button
+            disabled={searching}
+            aria-label="Track order"
             type="submit" 
             style={{
               background: 'var(--text-primary)',
@@ -157,6 +179,9 @@ const TrackOrder = ({ orders = [] }) => {
           >
             <Search size={18} strokeWidth={1.5} />
           </button>
+          <input type="email" autoComplete="email" required aria-label="Checkout email" placeholder="Checkout email"
+            value={email} onChange={event => setEmail(event.target.value)}
+            style={{ gridColumn: '1 / -1', padding: '0.9rem 1.25rem', minWidth: 0 }} />
         </form>
 
         {/* Results Container */}
@@ -322,7 +347,7 @@ const TrackOrder = ({ orders = [] }) => {
                       </div>
                     ))}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed var(--border-color)', paddingTop: '0.75rem', marginTop: '0.5rem', fontWeight: 700, fontSize: '0.85rem' }}>
-                      <span>TOTAL REVENUE (COD)</span>
+                      <span>ORDER TOTAL</span>
                       <span>Rs. {matchedOrder.total.toLocaleString()}</span>
                     </div>
                   </div>
@@ -338,9 +363,9 @@ const TrackOrder = ({ orders = [] }) => {
                 color: 'var(--text-primary)'
               }}>
                 <Package size={36} style={{ color: '#f56c6c', opacity: 0.8, marginBottom: '1rem' }} />
-                <h3 style={{ fontSize: '0.95rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#f56c6c' }}>ORDER NOT FOUND</h3>
+                <h3 style={{ fontSize: '0.95rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#f56c6c' }}>TRACKING UNAVAILABLE</h3>
                 <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '0.5rem', lineHeight: 1.5, maxWidth: '400px', margin: '0.5rem auto 0 auto' }}>
-                  We couldn't find an order matching "<strong>{orderIdParam}</strong>". Please check for typos and try again, or check your confirmation SMS.
+                  {trackingError}
                 </p>
               </div>
             )}

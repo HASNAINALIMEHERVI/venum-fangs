@@ -1,0 +1,107 @@
+{
+  "launch": {
+    "id": "loom-archive",
+    "slug": "loom-archive",
+    "name": "Loom Archive",
+    "heroSubtitle": "Four heavyweight hoodies in 465 GSM cotton-blend fleece.",
+    "desktopBanner": "/images/loom-archive/campaign.webp",
+    "mobileBanner": "/images/loom-archive/campaign-mobile.webp",
+    "published": false,
+    "showOnHomepage": true,
+    "showCountdown": false,
+    "productIds": [
+      "loom-archive-charkha",
+      "loom-archive-watan",
+      "loom-archive-core-black",
+      "loom-archive-core-navy"
+    ]
+  },
+  "products": [
+    {
+      "id": "loom-archive-charkha",
+      "title": "Charkha Patchwork Hoodie",
+      "colors": [
+        "Black"
+      ],
+      "price": 6500,
+      "images": [
+        "/images/loom-archive/charkha-back.webp",
+        "/images/loom-archive/charkha-front.webp"
+      ],
+      "imageColors": [
+        "Black",
+        "Black"
+      ],
+      "category": "Hoodies",
+      "description": "A gold spinning wheel and poetry patches cover the back. A small burgundy chest patch picks up the colour of the verse. 465 GSM heavyweight fleece. 80% cotton and 20% polyester. Wash inside out on a cold, gentle cycle with mild detergent. Dry flat in the shade. Avoid bleach, tumble drying and ironing directly over decoration.",
+      "sizes": [],
+      "stock": {},
+      "draft": true,
+      "showInNewIn": true
+    },
+    {
+      "id": "loom-archive-watan",
+      "title": "Watan Embroidered Hoodie",
+      "colors": [
+        "Navy"
+      ],
+      "price": 5500,
+      "images": [
+        "/images/loom-archive/watan-back.webp"
+      ],
+      "imageColors": [
+        "Navy"
+      ],
+      "category": "Hoodies",
+      "description": "Cream embroidery traces the outline of Syria and Arabic lettering across the back of deep navy fleece. 465 GSM heavyweight fleece. 80% cotton and 20% polyester. Wash inside out on a cold, gentle cycle with mild detergent. Dry flat in the shade. Avoid bleach, tumble drying and ironing directly over decoration.",
+      "sizes": [],
+      "stock": {},
+      "draft": true,
+      "showInNewIn": true
+    },
+    {
+      "id": "loom-archive-core-black",
+      "title": "Core Heavyweight Hoodie",
+      "colors": [
+        "Black"
+      ],
+      "price": 5000,
+      "images": [
+        "/images/loom-archive/core-black-front.webp",
+        "/images/loom-archive/core-black-back.webp"
+      ],
+      "imageColors": [
+        "Black",
+        "Black"
+      ],
+      "category": "Hoodies",
+      "description": "Tonal drawcords, a kangaroo pocket and ribbed edges keep the black pullover simple. 465 GSM heavyweight fleece. 80% cotton and 20% polyester. Wash inside out on a cold, gentle cycle with mild detergent. Dry flat in the shade. Avoid bleach, tumble drying and ironing directly over decoration.",
+      "sizes": [],
+      "stock": {},
+      "draft": true,
+      "showInNewIn": true
+    },
+    {
+      "id": "loom-archive-core-navy",
+      "title": "Core Heavyweight Hoodie",
+      "colors": [
+        "Navy"
+      ],
+      "price": 5000,
+      "images": [
+        "/images/loom-archive/navy-front.webp",
+        "/images/loom-archive/core-navy-back.webp"
+      ],
+      "imageColors": [
+        "Navy",
+        "Navy"
+      ],
+      "category": "Hoodies",
+      "description": "Deep navy fleece with a clean back, drawcord hood and roomy kangaroo pocket. 465 GSM heavyweight fleece. 80% cotton and 20% polyester. Wash inside out on a cold, gentle cycle with mild detergent. Dry flat in the shade. Avoid bleach, tumble drying and ironing directly over decoration.",
+      "sizes": [],
+      "stock": {},
+      "draft": true,
+      "showInNewIn": true
+    }
+  ]
+}

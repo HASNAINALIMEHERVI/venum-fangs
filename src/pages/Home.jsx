@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, ArrowRight, SlidersHorizontal, Grid2X2, Columns2, X, Bell } from 'lucide-react';
 import { collection as firestoreCollection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -19,11 +19,9 @@ const campaignLooks = [
   ['look-kalakar.webp', 'Kalakar', 'kalakar-oversized-tee-220'],
 ];
 
-// Changed to 7 seconds
-const SLIDE_INTERVAL_MS = 7000;
-
 export default function Home({ products = [], launches = [], deals = [], productsLoading = false, onQuickAdd, onAddDeal, activeTheme }) {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const { hash } = useLocation();
   const category = params.get('category') || '';
   const drop = params.get('drop') || '';
   const isNew = params.get('filter') === 'new';
@@ -37,53 +35,10 @@ export default function Home({ products = [], launches = [], deals = [], product
   const [density, setDensity] = useState('four');
   const [email, setEmail] = useState('');
   const [notification, setNotification] = useState('idle');
-  const [activeSlide, setActiveSlide] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
-  const [touchStartX, setTouchStartX] = useState(null);
-
   const activeLaunch = launches.find(l => l.published && !['DRAFT', 'ENDED'].includes(getLaunchStatus(l)));
-  const launchLink = activeLaunch ? `/drop/${activeLaunch.slug}` : '/?category=Headwear';
-
-  const heroSlides = useMemo(() => [
-    {
-      id: 'gateway-clothing',
-      titleId: 'gateway-clothing-title',
-      className: 'gateway-clothing',
-      image: '/images/campaign/graffiti-wall-hero.jpg', 
-      alt: 'Black Loom models in graphic tees against graffiti wall',
-      eyebrow: 'Independent streetwear',
-      title: 'Black Loom',
-      headingTag: 'h1',
-      actions: [
-        { label: 'Discover', to: '/?view=clothing' },
-        { label: 'Graphic tees', to: '/?category=T-Shirts' },
-      ],
-    },
-    {
-      id: 'gateway-shadebound',
-      titleId: 'gateway-shadebound-title',
-      className: 'gateway-shadebound',
-      image: activeLaunch?.desktopBanner && !activeLaunch.desktopBanner.includes('brimdama-drop-v2')
-        ? activeLaunch.desktopBanner
-        : '/images/campaign/shadebound-landscape.webp',
-      alt: 'Black Loom Shadebound Brimdana outdoor campaign',
-      eyebrow: 'Under the brim. Beyond the ordinary.',
-      title: 'Shadebound',
-      headingTag: 'h2',
-      actions: [
-        { label: 'Explore', to: launchLink },
-        { label: 'Shop the drop', to: `${launchLink}#collection-pieces` },
-      ],
-    },
-  ], [activeLaunch, launchLink]);
-
-  useEffect(() => {
-    if (isCollection || params.get('view') || isPaused) return;
-    const timer = setInterval(() => {
-      setActiveSlide(prev => (prev + 1) % heroSlides.length);
-    }, SLIDE_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [isCollection, params, isPaused, heroSlides.length]);
+  const shadebound = launches.find(launch => launch.published && launch.slug === 'shadebound');
+  const shadeboundLink = shadebound ? '/drop/shadebound' : '/?category=Headwear';
+  const launchLink = shadeboundLink;
 
   const catalogue = useMemo(() => products.flatMap(p => {
     const launch = launches.find(l => l.published && l.productIds?.includes(p.id));
@@ -92,7 +47,7 @@ export default function Home({ products = [], launches = [], deals = [], product
     return p.colors?.length ? p.colors.map(color => ({ ...p, originalId: p.id, id: `${p.id}-${color}`, initialColor: color })) : [{ ...p, originalId: p.id }];
   }), [products, launches]);
   const availableCategories = ['T-Shirts', 'Hoodies', 'Sweatshirts', 'Headwear'].filter(name => catalogue.some(p => [p.category, p.subCategory].includes(name)));
-  const headwearProducts = catalogue.filter(p => p.launchSlug || p.category === 'Headwear');
+  const headwearProducts = catalogue.filter(p => p.category === 'Headwear' || p.subCategory === 'Headwear');
   const newProducts = useMemo(() => {
     const selected = clothingView ? catalogue.filter(p => !p.launchSlug && p.category !== 'Headwear') : activeLaunch ? catalogue.filter(p => activeLaunch.productIds?.includes(p.originalId)) : catalogue.filter(p => p.showInNewIn);
     return (selected.length ? selected : catalogue).slice(0, 8);
@@ -110,6 +65,11 @@ export default function Home({ products = [], launches = [], deals = [], product
   }, [catalogue, category, drop, isNew, size, available, sort]);
   useEffect(() => { setSize('all'); setAvailable(false); setFiltersOpen(false); }, [category, drop, isNew]);
   useEffect(() => { document.title = isCollection ? `${title} – BLACK LOOM` : 'BLACK LOOM – Independent Streetwear'; }, [isCollection, title]);
+  useEffect(() => {
+    if (clothingView && hash === '#campaign-lookbook') {
+      document.getElementById('campaign-lookbook')?.scrollIntoView();
+    }
+  }, [clothingView, hash]);
   const join = async e => {
     e.preventDefault(); setNotification('saving');
     try { await addDoc(collectionRef(), { email: email.trim(), category: title, createdAt: serverTimestamp() }); setNotification('done'); }
@@ -127,222 +87,83 @@ export default function Home({ products = [], launches = [], deals = [], product
   </div>;
 
   if (!params.get('view')) {
-    const handleTouchStart = e => setTouchStartX(e.touches[0].clientX);
-    const handleTouchEnd = e => {
-      if (touchStartX === null) return;
-      const deltaX = e.changedTouches[0].clientX - touchStartX;
-      if (Math.abs(deltaX) > 45) {
-        setActiveSlide(prev => deltaX < 0 ? (prev + 1) % heroSlides.length : (prev - 1 + heroSlides.length) % heroSlides.length);
-      }
-      setTouchStartX(null);
-    };
+    const featuredDesigns = items => [...new Map(items.map(item => [item.originalId, item])).values()].slice(0, 4);
+    const graphicTees = catalogue.filter(product => [product.category, product.subCategory]
+      .some(value => ['t-shirts', 'graphic tees'].includes(value?.toLowerCase())));
+    const brimdanas = catalogue.filter(product => shadebound
+      ? product.launchSlug === shadebound.slug
+      : /brimdana/i.test(product.title || ''));
+    const managedCampaigns = launches
+      .filter(launch => launch.published && launch.showOnHomepage && launch.slug !== 'shadebound'
+        && getLaunchStatus(launch) !== 'ENDED' && (launch.desktopBanner || launch.mobileBanner))
+      .map(launch => {
+        const path = '/drop/' + encodeURIComponent(launch.slug);
+        return {
+          id: launch.slug, title: launch.heroTitle || launch.name, label: launch.name,
+          eyebrow: 'Black Loom', description: launch.heroSubtitle || launch.description,
+          desktop: launch.desktopBanner || launch.mobileBanner,
+          mobile: launch.mobileBanner || launch.desktopBanner, alt: launch.name + ' campaign',
+          actions: [{ label: 'Shop the drop', to: path + '#collection-pieces' }, { label: 'View lookbook', to: path + '#campaign-artwork' }],
+          products: (launch.productIds || []).map(id => products.find(product => product.id === id))
+            .filter(Boolean).slice(0, 4).map(product => ({ ...product, launchSlug: launch.slug })),
+        };
+      });
+    const campaigns = [
+      ...managedCampaigns,
+      {
+        id: 'graphic-tees', title: 'Summer collection', label: 'Graphic Tees',
+        eyebrow: 'Black Loom · The summer edit',
+        description: 'Original graphics. Long days. Your own expression.',
+        actions: [
+          { label: 'Shop summer', to: '/?category=T-Shirts' },
+          { label: 'View lookbook', to: '/?view=clothing#campaign-lookbook' },
+        ],
+        desktop: '/images/campaign/summer-studio-v3.webp',
+        mobile: '/images/campaign/graphic-tees-mobile.webp',
+        alt: 'Black Loom models in graphic tees against a blue studio backdrop',
+        products: featuredDesigns(graphicTees),
+      },
+      {
+        id: 'brimdana', title: 'Shadebound', label: 'Brimdana',
+        eyebrow: 'Under the brim. Beyond the ordinary.',
+        actions: [
+          { label: 'Explore', to: shadeboundLink },
+          { label: 'Shop the drop', to: shadebound ? '/drop/shadebound#collection-pieces' : shadeboundLink },
+        ],
+        desktop: '/images/campaign/shadebound-landscape.webp',
+        mobile: '/images/campaign/shadebound-mobile.webp',
+        alt: 'Black Loom Shadebound Brimdana campaign',
+        products: featuredDesigns(brimdanas),
+      },
+    ];
 
     return (
-      <div
-        className="brand-gateway-wrapper"
-        onMouseEnter={() => setIsPaused(true)}
-        onMouseLeave={() => setIsPaused(false)}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        aria-roledescription="carousel"
-        aria-label="Featured campaigns"
-      >
-        <style>{`
-          .brand-gateway-wrapper {
-            position: relative;
-            width: 100%;
-            height: 100svh;
-            min-height: 620px;
-            overflow: hidden;
-            background: #191919;
-          }
-          .gateway-slider-track {
-            display: flex;
-            height: 100%;
-            transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
-            will-change: transform;
-          }
-          .gateway-panel {
-            position: relative;
-            height: 100%;
-            overflow: hidden;
-            isolation: isolate;
-          }
-          .gateway-image {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-          }
-          /* Desktop Image Framing */
-          .img-gateway-clothing { object-position: center 20%; }
-          .img-gateway-shadebound { object-position: 51% center; }
-          
-          .gateway-shade {
-            position: absolute;
-            inset: 0;
-            background: linear-gradient(to top, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.1) 40%, transparent 100%);
-            z-index: 1;
-          }
-          .gateway-copy {
-            position: absolute;
-            bottom: 10%;
-            left: 5%;
-            color: white;
-            z-index: 2;
-          }
-          .gateway-eyebrow {
-            font-size: 14px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-bottom: 8px;
-          }
-          .gateway-title {
-            font-size: clamp(2.5rem, 5vw, 4rem) !important;
-            margin: 0 0 24px !important;
-            font-weight: bold;
-          }
-          .gateway-actions {
-            display: flex;
-            gap: 16px;
-            flex-wrap: wrap;
-          }
-          .gateway-btn {
-            padding: 12px 24px;
-            background-color: white;
-            color: black;
-            text-decoration: none;
-            font-weight: 600;
-            text-transform: uppercase;
-            font-size: 14px;
-            display: inline-block;
-          }
-
-          /* Mobile Responsive Fixes */
-          @media (max-width: 768px) {
-            .brand-gateway-wrapper {
-              height: 85svh; /* Prevents drastic horizontal cropping on tall phones */
-              min-height: 500px;
-            }
-            .img-gateway-clothing { 
-              object-position: 45% 15%; /* Keeps both models visible on narrow screens */
-            }
-            .img-gateway-shadebound { 
-              object-position: center center; 
-            }
-            .gateway-copy {
-              bottom: 8%;
-              left: 20px;
-              right: 20px;
-              text-align: center;
-              display: flex;
-              flex-direction: column;
-              align-items: center;
-            }
-            .gateway-actions {
-              justify-content: center;
-              gap: 12px;
-            }
-          }
-        `}</style>
-
-        <div
-          className="gateway-slider-track"
-          style={{
-            width: `${heroSlides.length * 100}%`,
-            transform: `translate3d(-${(activeSlide * 100) / heroSlides.length}%, 0, 0)`,
-          }}
-        >
-          {heroSlides.map((slide, index) => {
-            const HeadingTag = slide.headingTag;
-            const isActive = index === activeSlide;
-            return (
-              <section
-                key={slide.id}
-                className="gateway-panel"
-                aria-labelledby={slide.titleId}
-                aria-hidden={!isActive}
-                style={{
-                  width: `${100 / heroSlides.length}%`,
-                  flex: `0 0 ${100 / heroSlides.length}%`,
-                }}
-              >
-                <img
-                  className={`gateway-image img-${slide.id}`}
-                  src={slide.image}
-                  alt={slide.alt}
-                  fetchPriority={index === 0 ? "high" : "auto"}
-                  style={{
-                    transform: isActive ? 'scale(1.04)' : 'scale(1)',
-                    transition: 'transform 8500ms ease-out', // Slowed down zoom effect
-                  }}
-                />
-                <div className="gateway-shade" />
-                <div
-                  className="gateway-copy"
-                  style={{
-                    opacity: isActive ? 1 : 0,
-                    transform: isActive ? 'translateY(0)' : 'translateY(15px)',
-                    transition: 'opacity 800ms ease 180ms, transform 800ms ease 180ms',
-                  }}
-                >
-                  <p className="gateway-eyebrow">{slide.eyebrow}</p>
-                  <HeadingTag id={slide.titleId} className="gateway-title">{slide.title}</HeadingTag>
-                  <div className="gateway-actions">
-                    {slide.actions.map(action => (
-                      <Link 
-                        key={action.to} 
-                        to={action.to} 
-                        className="gateway-btn"
-                        tabIndex={isActive ? 0 : -1}
-                      >
-                        {action.label}
-                      </Link>
-                    ))}
+      <div className="campaign-landing">
+        {campaigns.map(({ id, title, label, eyebrow, description, actions, desktop, mobile, alt, products: featured }, index) => {
+          const Heading = index === 0 ? 'h1' : 'h2';
+          return (
+            <section className="landing-drop" key={id} aria-labelledby={id}>
+              <div className={`landing-hero${index === 0 ? ' landing-hero-full' : ''}`}>
+                <picture>
+                  <source media="(max-width: 760px)" srcSet={mobile} />
+                  <img src={desktop} alt={alt} loading={index === 0 ? 'eager' : 'lazy'} fetchPriority={index === 0 ? 'high' : undefined} />
+                </picture>
+                <div className="landing-hero-copy">
+                  <p className="eyebrow">{eyebrow}</p>
+                  <Heading id={id}>{title}</Heading>
+                  {description && <p className="landing-hero-description">{description}</p>}
+                  <div className="landing-hero-actions">
+                    {actions.map(action => <Link key={action.label} className="landing-hero-link" to={action.to}>{action.label}</Link>)}
                   </div>
                 </div>
-              </section>
-            );
-          })}
-        </div>
-
-        {/* Bottom slide indicator bars */}
-        <div
-          role="tablist"
-          aria-label="Choose campaign slide"
-          style={{
-            position: 'absolute',
-            bottom: '24px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 10,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-          }}
-        >
-          {heroSlides.map((slide, index) => {
-            const isActive = index === activeSlide;
-            return (
-              <button
-                key={slide.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                aria-label={`Show ${slide.title} banner`}
-                onClick={() => setActiveSlide(index)}
-                style={{
-                  width: isActive ? '36px' : '12px',
-                  height: '3px',
-                  padding: 0,
-                  border: 0,
-                  background: isActive ? '#ffffff' : 'rgba(255, 255, 255, 0.35)',
-                  cursor: 'pointer',
-                  transition: 'width 400ms ease, background-color 400ms ease',
-                }}
-              />
-            );
-          })}
-        </div>
+              </div>
+              <div className="editorial-product-grid landing-drop-products" aria-label={`${label} products`}>
+                {featured.map(product => <ProductCard key={product.id} product={product} />)}
+                {productsLoading && featured.length < 4 && <ProductSkeleton count={4 - featured.length} />}
+              </div>
+            </section>
+          );
+        })}
       </div>
     );
   }
