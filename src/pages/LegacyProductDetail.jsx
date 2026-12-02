@@ -670,27 +670,9 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
                 {/* Tab Content — Description */}
                 {activeAccordion === 0 && (
                   <div style={{ padding: '1.25rem 0', color: 'var(--text-secondary)', fontSize: '0.85rem', lineHeight: 1.7, animation: 'fadeIn 0.25s ease' }}>
-                    {(() => {
-                      const desc = product.description || '';
-                      const compIdx = desc.search(/Composition|Care/i);
-                      const mainDesc = compIdx > 0 ? desc.substring(0, compIdx).trim() : desc;
-                      const cleanedDesc = mainDesc.replace(/Model Details[^\n]*/gi, '').trim();
-                      return (
-                        <>
-                          <p style={{ marginBottom: '1rem', whiteSpace: 'pre-wrap' }}>{cleanedDesc}</p>
-                          <p style={{ fontSize: '0.8rem', color: 'var(--text-primary)', fontWeight: 500 }}>
-                            Model Details: The Model Is Wearing Size: L; Model Height: 5.11Ft
-                          </p>
-                          <ul style={{ paddingLeft: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.3rem', marginTop: '1rem', fontSize: '0.8rem' }}>
-                            <li>100% Premium Combed Cotton</li>
-                            <li>Heavy Fabric Density: 220 GSM (Tees) / 350 GSM (Hoodies & Sweatshirts)</li>
-                            <li>Vibrant High-Definition Puff Screen Print</li>
-                            <li>Ribbed Crew Neck & Double Needle Stitched Seams</li>
-                            <li>Wash Care: Cold wash separately, iron inside out</li>
-                          </ul>
-                        </>
-                      );
-                    })()}
+                    <p style={{ marginBottom: '1rem', whiteSpace: 'pre-wrap' }}>
+                      {product.description?.trim() || 'Product description unavailable.'}
+                    </p>
                   </div>
                 )}
 
