@@ -674,6 +674,12 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
                 {activeAccordion === 1 && (
                   <div style={{ padding: '1.25rem 0', color: 'var(--text-secondary)', fontSize: '0.85rem', animation: 'fadeIn 0.25s ease' }}>
                     {product.fit && <p style={{ marginBottom: '1rem', lineHeight: 1.6 }}>Fit: {product.fit}</p>}
+                    {product.sizeGuideImage?.trim() && (
+                      <img src={product.sizeGuideImage.trim()} loading="lazy" decoding="async"
+                        alt="Garment diagram showing how to measure chest width, front length, shoulder and sleeve length"
+                        style={{ display: 'block', maxWidth: '100%', height: 'auto', marginBottom: '1rem' }}
+                      />
+                    )}
                     <p style={{ whiteSpace: 'pre-wrap' }}>
                       {product.sizeGuide?.trim() || 'Measurements are unavailable for this product.'}
                     </p>

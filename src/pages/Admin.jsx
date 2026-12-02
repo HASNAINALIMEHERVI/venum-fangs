@@ -104,6 +104,7 @@ const Admin = ({
     description: '',
     fit: '',
     sizeGuide: '',
+    sizeGuideImage: '',
     sizes: ['S', 'M', 'L', 'XL'],
     images: ['', '', '', ''],
     imageColors: ['', '', '', ''],
@@ -489,6 +490,7 @@ const Admin = ({
         description: '',
         fit: '',
         sizeGuide: '',
+        sizeGuideImage: '',
         sizes: ['S', 'M', 'L', 'XL'],
         images: ['', '', '', ''],
         imageColors: ['', '', '', ''],
@@ -528,6 +530,7 @@ const Admin = ({
       description: product.description,
       fit: product.fit || '',
       sizeGuide: product.sizeGuide || '',
+      sizeGuideImage: product.sizeGuideImage || '',
       sizes: product.sizes || ['S', 'M', 'L', 'XL'],
       images: imageList,
       imageColors: imageColorList,
@@ -1160,6 +1163,14 @@ const Admin = ({
                     />
                   </label>
 
+                  <label htmlFor="product-size-guide-image">
+                    Size guide image
+                    <input id="product-size-guide-image" name="sizeGuideImage"
+                      value={formData.sizeGuideImage || ''} onChange={handleTextChange}
+                      placeholder="/images/size-guides/hoodie-measurements.png"
+                    />
+                  </label>
+
                   <label htmlFor="product-fit">
                     Fit
                     <select id="product-fit" value={formData.fit || ''} onChange={event => {
@@ -1371,6 +1382,7 @@ const Admin = ({
                           description: '',
                           fit: '',
                           sizeGuide: '',
+                          sizeGuideImage: '',
                           sizes: ['S', 'M', 'L', 'XL'],
                           images: ['', '', '', '']
                         });
