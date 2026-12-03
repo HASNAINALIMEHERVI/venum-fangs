@@ -15,8 +15,9 @@ export default function HoodieRail({ products }) {
         angle, artwork[`./hoodie-rail-assets/${id}.${angle}.webp`],
       ]));
       if (!images.face || !images.reverse) return [];
-      const tee = !images.side;
-      if (tee) {
+      const tee = [product.category, product.subCategory].some(category =>
+        ['t-shirts', 'graphic tees'].includes(category?.toLowerCase()));
+      if (!images.side) {
         images.side = images.face;
         images.mid = images.face;
       }
