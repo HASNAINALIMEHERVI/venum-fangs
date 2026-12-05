@@ -1,0 +1,21 @@
+.bl-hoodie-guide { container-type: inline-size; }
+.bl-hoodie-guide__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+.bl-hoodie-guide table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--text-primary);
+  font-size: clamp(.75rem, 2.6cqi, .875rem);
+  font-variant-numeric: tabular-nums;
+}
+.bl-hoodie-guide caption { text-align: left; font-weight: 600; padding-bottom: .65rem; }
+.bl-hoodie-guide :is(th, td) { border: 1px solid currentColor; padding: .5rem .16rem; text-align: center; }
+.bl-hoodie-guide p { margin: .65rem 0 0; line-height: 1.5; }
+.bl-hoodie-guide img { display: block; width: 100%; height: auto; max-width: 22rem; justify-self: center; }
+@container (max-width: 27rem) {
+  .bl-hoodie-guide__layout { grid-template-columns: minmax(0, 1fr); }
+}
