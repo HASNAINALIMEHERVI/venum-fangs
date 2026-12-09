@@ -36,7 +36,7 @@ import { trackAddToCart, trackAddToCartItems, trackPageView } from './utils/meta
 
 // Firebase imports
 import { onAuthStateChanged, signOut } from "firebase/auth";
-import { doc, getDoc, getDocFromServer, setDoc, collection, getDocs, deleteDoc } from "firebase/firestore";
+import { doc, getDoc, getDocFromServer, writeBatch, arrayRemove, arrayUnion, setDoc, collection, getDocs, deleteDoc } from "firebase/firestore";
 import { auth, db } from "./firebase";
 import { getVariantImages } from './utils/launchStatus';
 import { DEMO_LAUNCH, DEMO_PRODUCTS } from './data/demoLaunch';
@@ -904,14 +904,21 @@ function App() {
   };
 
   // Admin inventory operations
-  const handleAddProduct = async (newProd) => {
+  const saveInventoryProduct = async (product, change) => {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'products', product.id), product, { merge: true });
+    if (change?.from) batch.update(doc(db, 'launches', change.from), { productIds: arrayRemove(product.id) });
+    if (change?.to) batch.update(doc(db, 'launches', change.to), { productIds: arrayUnion(product.id) });
+    await batch.commit();
+  };
+  const handleAddProduct = async (newProd, change) => {
     const randomId = newProd.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Math.floor(Math.random() * 1000);
     const productWithId = { ...newProd, id: randomId };
     const updated = [...products, productWithId];
 
     // Save to Firestore first before updating state to ensure sync
     try {
-      await setDoc(doc(db, "products", randomId), productWithId);
+      await saveInventoryProduct(productWithId, change);
       saveProductsToStorage(updated);
       alert("Product successfully added to catalog!");
     } catch (err) {
@@ -937,12 +944,12 @@ function App() {
     }
   };
 
-  const handleUpdateProduct = async (updatedProd, silent = false) => {
+  const handleUpdateProduct = async (updatedProd, silent = false, change) => {
     const updated = products.map(p => p.id === updatedProd.id ? updatedProd : p);
 
     // Update in Firestore first
     try {
-      await setDoc(doc(db, "products", updatedProd.id), updatedProd);
+      await saveInventoryProduct(updatedProd, change);
       saveProductsToStorage(updated);
       if (!silent) alert("Product successfully updated!");
     } catch (err) {

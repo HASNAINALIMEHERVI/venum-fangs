@@ -1,17 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { Upload, Trash2, Edit2, Plus, Check, ShoppingBag, User, MapPin, Phone, Mail, Clock, ShieldCheck, Send, ExternalLink, Download, TrendingUp, BarChart2, RefreshCw, Layout, Palette, CalendarClock } from 'lucide-react';
-import { collection, getDocs, orderBy, query, doc, getDoc, setDoc } from "firebase/firestore";
+import { collection, getDocs, onSnapshot, orderBy, query, doc, getDoc, setDoc } from "firebase/firestore";
 import { Link } from 'react-router-dom';
 import { db, storage } from "../firebase";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { formatCurrency } from '../utils/formatCurrency';
 import SimpleBusinessDashboard from '../components/SimpleBusinessDashboard';
 import { PRESET_THEMES } from '../utils/themePresets';
+import { inventoryDrop, legacyDrops } from '../utils/adminCatalog';
+import { nameBrimdana } from '../data/brimdanaNames';
 import LaunchManager from '../components/admin/LaunchManager';
 import DealManager from '../components/admin/DealManager';
 
 const Admin = ({ 
-  products, 
+  products: initialProducts,
   orders = [], 
   isAuthenticated = false,
   promoCodes = [],
@@ -32,13 +34,38 @@ const Admin = ({
   onDeleteCategory,
   activeTheme = null,
   onSaveTheme = null,
-  launches = [],
+  launches: initialLaunches = [],
   onSaveLaunch,
   onDeleteLaunch,
   onImportDropProducts,
   onSaveDropProduct
 }) => {
   const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard', 'products', 'categories', 'orders', 'settings', 'newsletter', 'promocodes', 'themes'
+
+  const [liveProducts, setLiveProducts] = useState(null);
+  const [liveLaunches, setLiveLaunches] = useState(null);
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const listen = (name, update) => onSnapshot(collection(db, name), snapshot => {
+      update(snapshot.docs.map(entry => ({ ...entry.data(), id: entry.id })));
+    }, error => console.error('Admin catalog subscription failed:', name, error));
+    const stopProducts = listen('products', setLiveProducts);
+    const stopLaunches = listen('launches', setLiveLaunches);
+    return () => { stopProducts(); stopLaunches(); };
+  }, [isAuthenticated]);
+  const products = liveProducts ? liveProducts.map(nameBrimdana) : initialProducts;
+  const launches = liveLaunches ?? initialLaunches;
+  const dropLabels = new Map(Object.entries(legacyDrops));
+  for (const launch of launches) dropLabels.set(launch.id, launch.name || launch.id);
+  for (const product of products) {
+    if (product.drop && !dropLabels.has(product.drop)) dropLabels.set(product.drop, product.drop);
+  }
+  const dropOptions = [...dropLabels].map(([id, label]) => <option key={id} value={id}>{label}</option>);
+  const dropChange = (product, next) => {
+    const previous = product && inventoryDrop(product, launches);
+    if (previous === next) return undefined;
+    return { from: launches.find(l => l.id === previous)?.id, to: launches.find(l => l.id === next)?.id };
+  };
 
   const [themeSaving, setThemeSaving] = useState(false);
   const [customThemeForm, setCustomThemeForm] = useState(() => {
@@ -176,7 +203,7 @@ const Admin = ({
 
   const handleBulkChangeDrop = async (newDrop) => {
     if (selectedProductIds.length === 0) return;
-    const confirmed = window.confirm(`Change collection to ${newDrop === 'none' ? 'Basics' : newDrop === 'drop1' ? 'Drop I' : 'Drop II'} for ${selectedProductIds.length} items?`);
+    const confirmed = window.confirm(`Change collection to ${dropLabels.get(newDrop)} for ${selectedProductIds.length} items?`);
     if (!confirmed) return;
 
     setIsUploading(true);
@@ -186,7 +213,7 @@ const Admin = ({
         await onUpdateProduct({
           ...prod,
           drop: newDrop
-        });
+        }, true, dropChange(prod, newDrop));
       }
     }
     setSelectedProductIds([]);
@@ -473,12 +500,13 @@ const Admin = ({
     try {
       if (editingId) {
         await onUpdateProduct({
+          ...products.find(p => p.id === editingId),
           ...productPayload,
           id: editingId
-        });
+        }, false, dropChange(products.find(p => p.id === editingId), productPayload.drop));
         setEditingId(null);
       } else {
-        await onAddProduct(productPayload);
+        await onAddProduct(productPayload, dropChange(null, productPayload.drop));
       }
 
       // Reset Form
@@ -534,7 +562,7 @@ const Admin = ({
       sizes: product.sizes || ['S', 'M', 'L', 'XL'],
       images: imageList,
       imageColors: imageColorList,
-      drop: product.drop || 'drop1',
+      drop: inventoryDrop(product, launches),
       showInNewIn: product.showInNewIn !== false,
       colorsString: product.colors ? product.colors.join(', ') : '',
       subCategory: product.subCategory || '',
@@ -1145,9 +1173,7 @@ const Admin = ({
                         cursor: 'pointer'
                       }}
                     >
-                      <option value="drop1">DROP I: BLACK LOOM</option>
-                      <option value="drop2">DROP II: THE ECLIPSE COLLECTION</option>
-                      <option value="none">NO DROP / STANDARD CATALOG</option>
+                      {dropOptions}
                     </select>
                   </div>
 
@@ -1489,9 +1515,7 @@ const Admin = ({
                             cursor: 'pointer'
                           }}
                         >
-                          <option value="drop1">DROP I: BLACK LOOM</option>
-                          <option value="drop2">DROP II: THE ECLIPSE COLLECTION</option>
-                          <option value="none">NO DROP / BASICS</option>
+                          {dropOptions}
                         </select>
                         <button 
                           type="button" 
@@ -1601,7 +1625,7 @@ const Admin = ({
                     
                     <div style={{ flexGrow: 1 }}>
                       <span style={{ fontSize: '0.6rem', color: 'var(--accent)', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-                        {p.category} {p.subCategory ? `(${p.subCategory})` : ''} {p.drop ? `| ${p.drop === 'none' ? 'Basics' : p.drop === 'drop1' ? 'Drop I' : 'Drop II'}` : ''}
+                        {p.category} {p.subCategory ? `(${p.subCategory})` : ''} {(p.drop || launches.some(l => l.productIds?.includes(p.id))) ? `| ${dropLabels.get(inventoryDrop(p, launches))}` : ''}
                       </span>
                       <h4 style={{ textTransform: 'uppercase', fontSize: '0.85rem', fontWeight: 800, margin: '2px 0 4px 0', color: 'var(--text-primary)' }}>{p.title}</h4>
                       <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>

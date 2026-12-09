@@ -17,6 +17,7 @@ import {
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { formatCurrency } from '../utils/formatCurrency';
+import { offlineInventory } from '../utils/adminCatalog';
 import './SimpleBusinessDashboard.css';
 
 const STORAGE_KEY = 'black_loom_simple_business_dashboard_v6';
@@ -52,7 +53,7 @@ const formatDate = (d) => {
   }
 };
 
-const totalStock = (item) => SIZES.reduce((sum, size) => sum + number(item.stock?.[size]), 0);
+const totalStock = (item) => Object.values(item.stock || {}).reduce((sum, count) => sum + number(count), 0);
 
 // Helper metrics for Drops
 const getDropTotalQty = (drop) => (drop.items || []).reduce((s, i) => s + number(i.qty), 0);
@@ -102,7 +103,7 @@ const getProductIdForTitle = (title = '', inventoryList = [], catalogProducts = 
 
   // 1. Exact or partial match in dashboard inventory
   const invMatch = inventoryList.find(i => 
-    i.id.toLowerCase() === normalized || 
+    String(i.id).toLowerCase() === normalized ||
     i.name.toLowerCase().includes(normalized) || 
     normalized.includes(i.name.toLowerCase())
   );
@@ -110,7 +111,7 @@ const getProductIdForTitle = (title = '', inventoryList = [], catalogProducts = 
 
   // 2. Catalog product match
   const catMatch = catalogProducts.find(p => 
-    p.id.toLowerCase() === normalized || 
+    String(p.id).toLowerCase() === normalized ||
     p.title.toLowerCase().includes(normalized) || 
     normalized.includes(p.title.toLowerCase())
   );
@@ -126,6 +127,13 @@ const SimpleBusinessDashboard = ({ orders = [], products = [] }) => {
   const [trackerTab, setTrackerTab] = useState('drops'); // 'drops', 'sales', 'profit'
   const [expenseForm, setExpenseForm] = useState({ category: 'Ads', note: '', amount: '' });
   const [offlineSaleForm, setOfflineSaleForm] = useState({ productId: 'kalakar', size: 'S', quantity: 1, revenue: '' });
+
+  const saleOptions = useMemo(() => offlineInventory(data.inventory, products), [data.inventory, products]);
+  const saleProduct = saleOptions.find(item => String(item.id) === offlineSaleForm.productId) || saleOptions[0];
+  const saleSizes = Object.keys(saleProduct?.stock || {});
+  const saleSize = saleSizes.includes(offlineSaleForm.size) ? offlineSaleForm.size : saleSizes[0];
+  const available = number(saleProduct?.stock?.[saleSize]);
+  const inventorySizes = [...new Set([...SIZES, ...data.inventory.flatMap(item => Object.keys(item.stock || {}))])];
 
   // Add Return Form state
   const [showReturnForm, setShowReturnForm] = useState(false);
@@ -470,23 +478,24 @@ const SimpleBusinessDashboard = ({ orders = [], products = [] }) => {
   const addOfflineSale = (event) => {
     event.preventDefault();
     const quantity = Math.max(1, number(offlineSaleForm.quantity));
-    const product = data.inventory.find((item) => item.id === offlineSaleForm.productId);
-    if (!product || number(offlineSaleForm.revenue) <= 0 || number(product.stock[offlineSaleForm.size]) < quantity) return;
-
+    const product = saleProduct;
+    if (!ready || !product || !Number.isSafeInteger(quantity) || number(offlineSaleForm.revenue) <= 0 || available < quantity) return;
+    const tracked = data.inventory.some(item => item.id === product.id);
+    const inventory = tracked ? data.inventory : [...data.inventory, product];
     persist({
       ...data,
-      inventory: data.inventory.map((item) => item.id === product.id
-        ? { ...item, stock: { ...item.stock, [offlineSaleForm.size]: number(item.stock[offlineSaleForm.size]) - quantity } }
+      inventory: inventory.map(item => item.id === product.id
+        ? { ...item, stock: { ...item.stock, [saleSize]: available - quantity } }
         : item),
       manualSales: [
         ...data.manualSales,
         {
           id: `offline-${Date.now()}`,
           date: new Date().toISOString().slice(0, 10),
-          label: `${quantity} × ${product.name} (${offlineSaleForm.size}) offline`,
+          label: `${quantity} × ${product.name} (${saleSize}) offline`,
           type: 'offline',
           productId: product.id,
-          size: offlineSaleForm.size,
+          size: saleSize,
           quantity,
           revenue: number(offlineSaleForm.revenue),
           cost: number(product.unitCost) * quantity,
@@ -1126,7 +1135,7 @@ const SimpleBusinessDashboard = ({ orders = [], products = [] }) => {
           </div>
           <div className="simple-table-wrap">
             <table className="simple-table inventory-table">
-              <thead><tr><th>Product</th>{SIZES.map((size) => <th key={size}>{size}</th>)}<th>Total</th><th>Unit Cost</th><th>Stock Value</th><th></th></tr></thead>
+              <thead><tr><th>Product</th>{inventorySizes.map((size) => <th key={size}>{size}</th>)}<th>Total</th><th>Unit Cost</th><th>Stock Value</th><th></th></tr></thead>
               <tbody>
                 {data.inventory.map((item) => {
                   const qty = totalStock(item);
@@ -1137,7 +1146,7 @@ const SimpleBusinessDashboard = ({ orders = [], products = [] }) => {
                         <strong>{item.name}</strong>
                         <small>{item.color}</small>
                       </td>
-                      {SIZES.map((size) => (
+                      {inventorySizes.map((size) => (
                         <td key={size}>
                           <div className="stock-stepper">
                             <button type="button" onClick={() => adjustStock(item.id, size, -1)} aria-label={`Remove one ${item.name} ${size}`}>−</button>
@@ -1279,13 +1288,14 @@ const SimpleBusinessDashboard = ({ orders = [], products = [] }) => {
             <ShoppingBag size={21} />
           </div>
           <form className="simple-form" onSubmit={addOfflineSale}>
-            <label>Product<select value={offlineSaleForm.productId} onChange={(event) => setOfflineSaleForm({ ...offlineSaleForm, productId: event.target.value })}>{data.inventory.map((item) => <option key={item.id} value={item.id}>{item.name} — {item.color}</option>)}</select></label>
+            <label>Product<select value={saleProduct?.id ?? ''} onChange={(event) => setOfflineSaleForm({ ...offlineSaleForm, productId: event.target.value })}>{saleOptions.map((item) => <option key={item.id} value={item.id}>{item.name}{item.color && ` — ${item.color}`}</option>)}</select></label>
             <div className="simple-form-row">
-              <label>Size<select value={offlineSaleForm.size} onChange={(event) => setOfflineSaleForm({ ...offlineSaleForm, size: event.target.value })}>{SIZES.map((size) => <option key={size}>{size}</option>)}</select></label>
+              <label>Size<select value={saleSize || ''} onChange={(event) => setOfflineSaleForm({ ...offlineSaleForm, size: event.target.value })}>{saleSizes.map((size) => <option key={size}>{size}</option>)}</select></label>
               <label>Quantity<input type="number" min="1" value={offlineSaleForm.quantity} onChange={(event) => setOfflineSaleForm({ ...offlineSaleForm, quantity: event.target.value })} /></label>
             </div>
             <label>Total amount received<input type="number" min="1" placeholder="e.g. 1100" value={offlineSaleForm.revenue} onChange={(event) => setOfflineSaleForm({ ...offlineSaleForm, revenue: event.target.value })} /></label>
-            <button className="simple-primary-btn" type="submit"><Plus size={16} /> Save sale & reduce stock</button>
+            <small>Available for this selection: {available}</small>
+            <button className="simple-primary-btn" type="submit" disabled={!ready || available < Number(offlineSaleForm.quantity)}><Plus size={16} /> Save sale & reduce stock</button>
           </form>
         </article>
 
