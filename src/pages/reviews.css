@@ -17,7 +17,7 @@
     overflow: hidden;
   }
   .bl-feedback, .bl-feedback * { box-sizing: border-box; min-width: 0; }
-  .bl-feedback { margin-inline: auto; max-width: 100%; text-align: center; }
+  .bl-feedback { margin-inline: auto; max-width: 100%; padding-inline: 16px; text-align: center; }
   .bl-feedback article { text-align: start; }
   .bl-feedback article img { display: block; margin: 12px auto; }
   .bl-feedback > button { width: min(100%, 420px); margin: 12px auto; }
