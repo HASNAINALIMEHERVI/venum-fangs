@@ -1,13 +1,14 @@
+import Reviews from './Reviews';
 import ProductSizeGuide from '../components/ProductSizeGuide';
 import CatalogueImage from '../components/CatalogueImage';
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { ShoppingBag, ChevronDown, Check, ArrowLeft, CreditCard, RefreshCw, Truck, X, ChevronLeft, ChevronRight, Star } from 'lucide-react';
+import { ShoppingBag, ChevronDown, Check, ArrowLeft, CreditCard, RefreshCw, Truck, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import ProductCard from '../components/ProductCard';
 import { formatCurrency } from '../utils/formatCurrency';
 import { trackViewContent } from '../utils/metaPixel';
 import { trackViewContent as ttqViewContent, trackAddToCart as ttqAddToCart } from '../utils/tiktokPixel';
-import { collection, getDocs, addDoc, Timestamp, query, where } from 'firebase/firestore';
+import { collection, addDoc, Timestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { canPurchaseLaunch, findProductLaunch, formatLaunchDate, getLaunchStatus, getProductSizes, getVariantImages, getVariantStock, statusCopy } from '../utils/launchStatus';
 
@@ -49,11 +50,6 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
   // New features state
   const [zoomedImageIndex, setZoomedImageIndex] = useState(null);
   const [showMobileSticky, setShowMobileSticky] = useState(false);
-  const [reviews, setReviews] = useState([]);
-  const [showReviewForm, setShowReviewForm] = useState(false);
-  const [reviewName, setReviewName] = useState('');
-  const [reviewRating, setReviewRating] = useState(5);
-  const [reviewText, setReviewText] = useState('');
   const [notifyEmail, setNotifyEmail] = useState('');
   const [notifySuccess, setNotifySuccess] = useState(false);
   
@@ -91,27 +87,6 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
 
     }
   }, [id, products, location.search]);
-
-  // Fetch reviews
-  useEffect(() => {
-    if (product) {
-      const fetchReviews = async () => {
-        try {
-          const q = query(collection(db, 'reviews'), where('productId', '==', product.id));
-          const querySnapshot = await getDocs(q);
-          const revs = [];
-          querySnapshot.forEach((doc) => {
-            revs.push({ id: doc.id, ...doc.data() });
-          });
-          revs.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-          setReviews(revs);
-        } catch (error) {
-          console.error("Error fetching reviews:", error);
-        }
-      };
-      fetchReviews();
-    }
-  }, [product]);
 
   // Sticky mobile bar on scroll
   useEffect(() => {
@@ -236,28 +211,6 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
     setSelectedColor(color);
     const sizes = getProductSizes(product, color);
     setSelectedSize(sizes.length === 1 ? sizes[0] : null);
-  };
-
-  const handleSubmitReview = async (e) => {
-    e.preventDefault();
-    if (!reviewName || !reviewText) return;
-    try {
-      const newReview = {
-        productId: product.id,
-        name: reviewName,
-        rating: reviewRating,
-        text: reviewText,
-        createdAt: Timestamp.now()
-      };
-      const docRef = await addDoc(collection(db, 'reviews'), newReview);
-      setReviews([{ id: docRef.id, ...newReview }, ...reviews]);
-      setShowReviewForm(false);
-      setReviewName('');
-      setReviewText('');
-      setReviewRating(5);
-    } catch (error) {
-      console.error("Error adding review:", error);
-    }
   };
 
   const handleNotifySubmit = async (e) => {
@@ -696,104 +649,7 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
 
         </div>
 
-        {/* Reviews Section */}
-        <div style={{ marginTop: '4rem', paddingTop: '3rem', borderTop: '1px solid var(--border-color)' }}>
-          <h3 style={{ fontSize: '1.2rem', fontWeight: 800, letterSpacing: '0.05em', color: 'var(--text-primary)', textTransform: 'uppercase', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            Customer Reviews
-            <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', fontWeight: 500 }}>
-              ({reviews.length})
-            </span>
-          </h3>
-          
-          {reviews.length > 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', marginBottom: '1.5rem' }}>
-              <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                {(reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length).toFixed(1)}
-              </div>
-              <div style={{ display: 'flex', color: '#f59e0b', marginLeft: '0.5rem' }}>
-                {[1, 2, 3, 4, 5].map(star => (
-                  <Star key={star} size={20} fill={star <= Math.round(reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length) ? 'currentColor' : 'none'} />
-                ))}
-              </div>
-            </div>
-          )}
-
-          <button 
-            onClick={() => setShowReviewForm(!showReviewForm)}
-            style={{
-              backgroundColor: 'transparent',
-              color: 'var(--text-primary)',
-              border: '1px solid var(--border-color)',
-              padding: '0.75rem 1.5rem',
-              fontWeight: 700,
-              fontSize: '0.8rem',
-              cursor: 'pointer',
-              textTransform: 'uppercase',
-              marginBottom: '2rem'
-            }}
-          >
-            {showReviewForm ? 'CANCEL' : 'WRITE A REVIEW'}
-          </button>
-
-          {showReviewForm && (
-            <form onSubmit={handleSubmitReview} style={{ backgroundColor: 'var(--bg-secondary)', padding: '1.5rem', borderRadius: '8px', marginBottom: '2rem', border: '1px solid var(--border-color)' }}>
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)' }}>RATING</label>
-                <div style={{ display: 'flex', gap: '0.25rem' }}>
-                  {[1, 2, 3, 4, 5].map(star => (
-                    <Star 
-                      key={star} 
-                      size={24} 
-                      style={{ cursor: 'pointer', color: '#f59e0b' }}
-                      fill={star <= reviewRating ? 'currentColor' : 'none'}
-                      onClick={() => setReviewRating(star)}
-                    />
-                  ))}
-                </div>
-              </div>
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)' }}>NAME</label>
-                <input type="text" required value={reviewName} onChange={(e) => setReviewName(e.target.value)} style={{ width: '100%', padding: '0.75rem', backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)' }} />
-              </div>
-              <div style={{ marginBottom: '1.5rem' }}>
-                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)' }}>REVIEW</label>
-                <textarea required rows="4" value={reviewText} onChange={(e) => setReviewText(e.target.value)} style={{ width: '100%', padding: '0.75rem', backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)' }} />
-              </div>
-              <button type="submit" style={{ backgroundColor: '#000', color: '#fff', border: 'none', padding: '0.75rem 2rem', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }}>
-                SUBMIT REVIEW
-              </button>
-            </form>
-          )}
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            {reviews.map(review => (
-              <div key={review.id} style={{ padding: '1.5rem', backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '8px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: '0.25rem', color: 'var(--text-primary)' }}>{review.name}</div>
-                    <div style={{ display: 'flex', color: '#f59e0b', gap: '2px' }}>
-                      {[1, 2, 3, 4, 5].map(star => (
-                        <Star key={star} size={14} fill={star <= review.rating ? 'currentColor' : 'none'} />
-                      ))}
-                    </div>
-                  </div>
-                  {review.createdAt && (
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                      {new Date(review.createdAt.seconds * 1000).toLocaleDateString()}
-                    </div>
-                  )}
-                </div>
-                <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.6 }}>
-                  {review.text}
-                </p>
-              </div>
-            ))}
-            {reviews.length === 0 && (
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No reviews yet. Be the first to review this product!</p>
-            )}
-          </div>
-        </div>
-
+        <Reviews key={product.id} product={String(product.id)} />
       </div>
 
       {/* Recommended Products Section */}
@@ -970,4 +826,3 @@ const ProductDetail = ({ products, launches = [], onAddToCart }) => {
 };
 
 export default ProductDetail;
-

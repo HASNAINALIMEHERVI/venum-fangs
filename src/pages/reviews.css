@@ -1,0 +1,13 @@
+.bl-feedback,.bl-feedback article {border-top:1px solid var(--border-color,#888);margin-top:24px;padding:22px 0;overflow-wrap:anywhere;line-height:1.6}
+.bl-feedback {grid-column:1/-1;width:100%;min-width:0;color:var(--text-primary)}
+.bl-feedback p {margin:10px 0;white-space:pre-wrap}
+.bl-feedback button {cursor:pointer;background:#171717;color:white;border:1px solid #888;padding:14px 20px;font:600 12px sans-serif;text-transform:uppercase;letter-spacing:.08em}
+.bl-feedback button:disabled {opacity:.65}
+.bl-feedback dialog {margin:auto;background:white;color:#171717;width:min(94vw,460px);max-height:90dvh;border:none;overflow:auto;padding:0}
+.bl-feedback dialog::backdrop {background:#0009}
+.bl-feedback form {display:grid;gap:12px;padding:22px;grid-template-columns:minmax(0,1fr)}
+.bl-feedback label {font:600 13px/1.6 sans-serif}
+.bl-feedback :is(input,select,textarea) {display:block;box-sizing:border-box;width:100%;font:16px sans-serif;color:#171717;background:#fff;border:1px solid #bbb;padding:10px;border-radius:3px}
+.bl-feedback form button[type=button] {background:white;color:#171717}
+.bl-feedback img {max-width:100%;max-height:180px;object-fit:contain;border-radius:4px}
+.bl-feedback [role=alert] {color:#992020}
