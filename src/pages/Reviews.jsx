@@ -26,6 +26,27 @@ async function compress(file) {
 
 export default function Reviews({product}) {
   const dialog = useRef(null);
+  useEffect(() => {
+    const panel = dialog.current;
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    function positionPanel() {
+      if (!panel.open) return;
+      panel.style.setProperty('--review-x', (viewport.offsetLeft + viewport.width / 2) + 'px');
+      panel.style.setProperty('--review-y', (viewport.offsetTop + viewport.height / 2) + 'px');
+      panel.style.setProperty('--review-width', viewport.width + 'px');
+      panel.style.setProperty('--review-height', viewport.height + 'px');
+    }
+    const observer = new MutationObserver(positionPanel);
+    observer.observe(panel, {attributes: true, attributeFilter: ['open']});
+    viewport.addEventListener('resize', positionPanel);
+    viewport.addEventListener('scroll', positionPanel);
+    return () => {
+      observer.disconnect();
+      viewport.removeEventListener('resize', positionPanel);
+      viewport.removeEventListener('scroll', positionPanel);
+    };
+  }, []);
   const [rows,setRows] = useState(null);
   const [reload,refresh] = useState(0);
   const [busy,setBusy] = useState(false);
@@ -44,11 +65,11 @@ export default function Reviews({product}) {
   async function choose(e) {
     const input = e.target;
     const file = input.files[0];
-    input.value = '';
+
     if (!file) return;
     setBusy(true); setError(''); setPhoto('');
     try { setPhoto(await compress(file)); }
-    catch (err) { setError(err.name==='Error'?err.message:'Cannot read this photo. Try another.'); }
+    catch (err) { input.value = ''; setError(err.name==='Error'?err.message:'Cannot read this photo. Try another.'); }
     finally { setBusy(false); }
   }
 
@@ -57,6 +78,13 @@ export default function Reviews({product}) {
     if (busy) return;
     const form = e.currentTarget;
     const data = Object.fromEntries(new FormData(form));
+    const suffix = String(data.order).toUpperCase().replace(/[\s\u200B-\u200D\uFEFF]/g,'')
+      .replace(/^#/,'').replace(/^BL[-‐‑–—]/,'');
+    data.order = 'BL-' + suffix;
+    if (![8,32].includes(suffix.length)) {
+      setError('You entered ' + suffix.length + ' characters after BL-. Copy all 8 or 32 characters from the receipt, including the last one.');
+      return;
+    }
     setBusy(true); setError('');
     try {
       const response = await fetch('/api/reviews',{
@@ -77,13 +105,13 @@ export default function Reviews({product}) {
     {rows===null && <p>Loading reviews…</p>}
     {rows===false && <p>Reviews unavailable. <button type="button" onClick={()=>refresh(n=>n+1)}>Retry</button></p>}
     {rows?.length===0 && <p>No reviews yet. How did yours fit?</p>}
-    <button type="button" onClick={()=>{setSent(false);dialog.current.showModal();}}>Write a review</button>
+    <button type="button" onClick={()=>{setSent(false);dialog.current.showModal();dialog.current.scrollTop=0;dialog.current.querySelector("h2").focus({preventScroll:true});}}>Write a review</button>
     {sent && <p role="status">Thank you. Your review was published.</p>}
     <dialog ref={dialog} aria-labelledby="feedback-title" onCancel={e=>{if(busy)e.preventDefault();}}>
       <form onSubmit={submit}>
-        <h2 id="feedback-title">Write a review</h2>
-        <small>Use the BL- reference from your confirmation screen or receipt email. Reviews open after delivery. Your order and email stay private.</small>
-        <label>Order reference<input name="order" placeholder="BL-7K4M9PX2" required maxLength={40}/></label>
+        <h2 id="feedback-title" tabIndex={-1}>Write a review</h2>
+        <small>Enter the 8 or 32 characters from your receipt, with or without BL-. Reviews open after delivery. Your order and email stay private.</small>
+        <label>Order reference<input name="order" placeholder="BL-7K4M9PX2" required maxLength={80}/></label>
         <label>Checkout email<input name="email" type="email" required maxLength={254}/></label>
         <label>Public display name<input name="name" required maxLength={50}/></label>
         <label>Rating<select name="rating" defaultValue="" required>
@@ -94,7 +122,7 @@ export default function Reviews({product}) {
         <label>Add a public photo (optional) · JPG, PNG or WebP up to 10 MB
           <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={choose}/>
         </label>
-        {photo && <div><img src={photo} alt="Review preview"/> <button type="button" disabled={busy} onClick={()=>setPhoto('')}>Remove photo</button></div>}
+        {photo && <div><img src={photo} alt="Review preview"/> <button type="button" disabled={busy} onClick={()=>{dialog.current.querySelector('input[type=file]').value=''; setPhoto('');}}>Remove photo</button></div>}
         {error && <p role="alert">{error}</p>}
         <button disabled={busy} type="submit">{busy?'Working…':'Publish review'}</button>
         <button type="button" disabled={busy} onClick={()=>dialog.current.close()}>Cancel</button>
