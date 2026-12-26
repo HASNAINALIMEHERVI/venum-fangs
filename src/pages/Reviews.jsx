@@ -82,8 +82,8 @@ export default function Reviews({product}) {
     <dialog ref={dialog} aria-labelledby="feedback-title" onCancel={e=>{if(busy)e.preventDefault();}}>
       <form onSubmit={submit}>
         <h2 id="feedback-title">Write a review</h2>
-        <small>Enter your delivered order reference (BL- plus 32 characters). Your order and email stay private.</small>
-        <label>Order reference<input name="order" placeholder="BL-…" required maxLength={40}/></label>
+        <small>Use the BL- reference from your confirmation screen or receipt email. Reviews open after delivery. Your order and email stay private.</small>
+        <label>Order reference<input name="order" placeholder="BL-7K4M9PX2" required maxLength={40}/></label>
         <label>Checkout email<input name="email" type="email" required maxLength={254}/></label>
         <label>Public display name<input name="name" required maxLength={50}/></label>
         <label>Rating<select name="rating" defaultValue="" required>

@@ -47,8 +47,8 @@ export default async function handler(req,res) {
     const rating = b.rating;
     if (!validId(productId) || !name || name.length>50 || !text || text.length>1200 ||
       !Number.isInteger(rating) || rating<1 || rating>5) return fail(400,'Check your name, rating and review.');
-    const denied = () => fail(403,'Check your order reference and email. Only delivered items with a BL- reference followed by 32 characters qualify.');
-    if (!/^BL-[0-9A-F]{32}$/.test(id) || !email || email.length>254) return denied();
+    const denied = () => fail(403,'Check your order reference and email. Reviews open after delivery.');
+    if (!/^BL-(?:[2-9A-HJ-NP-Z]{8}|[0-9A-F]{32})$/.test(id) || !email || email.length>254) return denied();
     const jpeg = b.photo ? Buffer.from(clean(b.photo),'base64') : null;
     if (jpeg && (jpeg.length>350000 || jpeg.length<100 || jpeg[0]!==255 || jpeg[1]!==216 ||
       jpeg[2]!==255 || jpeg.at(-2)!==255 || jpeg.at(-1)!==217)) return fail(400,'Choose a smaller JPEG photo.');

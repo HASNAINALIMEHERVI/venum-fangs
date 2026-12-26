@@ -11,7 +11,6 @@ export default async function handler(req, res) {
     const input = checkoutInput(req.body || {});
     const db = serverFirestore();
     const requestRef = db.collection('checkout_requests').doc(hash(input.requestKey));
-    const orderRef = db.collection('orders').doc(`BL-${randomBytes(16).toString('hex').toUpperCase()}`);
     const fingerprint = hash(JSON.stringify(input));
     const result = await db.runTransaction(async transaction => {
       const request = await transaction.get(requestRef);
@@ -21,6 +20,18 @@ export default async function handler(req, res) {
         if (!existing.exists) throw new CheckoutError('This order is no longer available. Contact support for help.');
         return { order: existing.data(), replay: true };
       }
+      // Read before creating so a collision retries without replacing an order.
+      const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+      let orderRef;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const suffix = Array.from(randomBytes(8), byte => alphabet[byte & 31]).join('');
+        const candidate = db.collection('orders').doc('BL-' + suffix);
+        if (!(await transaction.get(candidate)).exists) {
+          orderRef = candidate;
+          break;
+        }
+      }
+      if (!orderRef) throw new CheckoutError('Please retry checkout to get a new order reference.');
       const productRefs = [...new Set(input.items.map(item => item.id))].map(id => db.collection('products').doc(id));
       const [productDocs, launchDocs, settings, promo] = await Promise.all([
         transaction.getAll(...productRefs),

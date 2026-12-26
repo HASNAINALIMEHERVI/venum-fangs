@@ -7,9 +7,9 @@ export default async function handler(req, res) {
   const id = typeof req.body?.id === 'string' ? req.body.id.trim().toUpperCase() : '';
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const missing = () => res.status(404).json({ error: 'Order not found. Check your order reference and email.' });
-  if (!/^BL-(?:[A-F0-9]{32}|[0-9]{8}-[0-9]{3})$/.test(id) || !email || email.length > 254) return missing();
+  if (!/^BL-(?:[2-9A-HJ-NP-Z]{8}|[A-F0-9]{32}|[0-9]{8}-[0-9]{3})$/.test(id) || !email || email.length > 254) return missing();
   try {
-    if (!/^BL-[A-F0-9]{32}$/.test(id)) {
+    if (/^BL-[0-9]{8}-[0-9]{3}$/.test(id)) {
       const bearer = req.headers.authorization;
       if (!bearer?.startsWith('Bearer ') || !await getFirestoreDocument(`orders/${id}`, bearer.slice(7))) return missing();
     }
